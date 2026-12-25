@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>N 阶魔方求解器</title>
+<meta name="description" content="中文的 N 阶魔方求解与演示工具（NxN Rubik's cube solver），支持 3 到 30 阶。可以随机打乱、用鼠标拖动转层，或照着实物录入颜色，然后自动求解，并在 3D 魔方上逐步播放还原过程。粉色舞台上是一个可旋转的 3D 魔方，旁边是阶段列表、公式和展开图。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;800&display=swap" media="print" onload="this.media='all'">
+<style>
+:root{color-scheme:light dark;--stage:light-dark(#ffb4c8,#4b152b);--floor:light-dark(#f799b3,#3a0f20);--bg:light-dark(#fff,#1a0f14);--ink:light-dark(#1d1016,#fbeef2);--dim:light-dark(#6d5a62,#bba3ac);--line:light-dark(#ead9df,#3c2730);--soft:light-dark(#fdeef2,#2a1820);--btn:light-dark(#1d1016,#ffb4c8);--btnink:light-dark(#fff,#1d1016);--bad:light-dark(#b3121d,#ff9a9a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;overflow-x:clip}
+h1,h2,p,ol{margin:0;padding:0}
+h2{font-size:17px;font-weight:800;line-height:1.3}
+button,input,summary{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:10px;background:var(--soft);padding:0 16px;font-weight:500;cursor:pointer;touch-action:manipulation}
+button:hover:not(:disabled){box-shadow:inset 0 0 0 2px var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:var(--btn);color:var(--btnink);font-weight:800}
+button[aria-pressed=true]{background:var(--btn);color:var(--btnink)}
+:focus-visible{outline:3px solid #1554c7;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,430px);height:100%}
+#stage{position:relative;background:linear-gradient(var(--stage) 0 68%,var(--floor) 68%);display:flex;flex-direction:column;overflow:hidden}
+#stage header{padding:20px 24px 0;display:flex;justify-content:space-between;gap:16px;align-items:flex-start;position:absolute;inset:0 0 auto;pointer-events:none;z-index:1}
+h1{white-space:nowrap;font-size:clamp(24px,3.2vw,40px);line-height:1.1;font-weight:800}
+#now{text-align:right}
+#now b{display:block;font-size:clamp(28px,4vw,52px);line-height:1;font-weight:800;min-height:1em;white-space:nowrap}
+#now span{font-size:14px}
+#view{flex:1;min-height:0;width:100%;touch-action:none;cursor:grab;display:block}
+#bar{padding:12px 24px 18px;background:var(--bg);display:grid;gap:10px}
+#track{position:relative;height:28px;cursor:pointer;touch-action:none}
+#segs{position:absolute;inset:9px 0;display:flex;gap:2px;border-radius:5px;overflow:hidden;background:var(--line)}
+#segs i{display:block;height:100%;min-width:3px}
+#knob{position:absolute;top:0;width:10px;height:28px;margin-left:-5px;border-radius:5px;background:var(--ink);box-shadow:0 0 0 3px var(--bg)}
+#keys{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#keys button{padding:0 13px}
+#play{min-width:88px}
+#keys label{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:14px}
+#speed{width:110px;accent-color:var(--ink);height:44px}
+#speedv{width:78px;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:899px){html,body{height:auto}main{display:block}#stage{height:min(82svh,680px)}#stage header{padding:14px 16px 0}#bar{padding:8px 16px 14px}}
+@media(max-width:520px){#keys button{padding:0 8px;flex:1 1 auto;font-size:15px}#play{min-width:64px}#keys label{width:100%}#speed{flex:1}h1{font-size:21px}#now span{font-size:13px}}
+</style>
+<main>
+<section id="stage" aria-label="魔方演示">
+  <header><h1>N 阶魔方求解器</h1><div id="now" aria-live="off"><b></b><span></span></div></header>
+  <canvas id="view" aria-label="可旋转的 3D 魔方"></canvas>
+  <div id="bar">
+    <div id="track" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><div id="segs"></div><div id="knob"></div></div>
+    <div id="keys">
+      <button id="first">开头</button><button id="prev">上一步</button><button id="play" class="main">播放</button><button id="next">下一步</button><button id="last">结尾</button>
+      <label for="speed">速度 <input type="range" id="speed" min="0" max="8" step="1" value="2"><span id="speedv"></span></label>
+    </div>
+  </div>
+</section>
+<style>
+#panel{overflow-y:auto;padding:22px 24px 40px;display:grid;gap:24px;align-content:start}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sec{display:grid;gap:12px}
+#n{width:68px;height:44px;border:2px solid var(--ink);border-radius:10px;background:none;text-align:center;font-weight:800;font-size:20px;appearance:textfield;-moz-appearance:textfield}
+#n::-webkit-inner-spin-button{display:none}
+#dec,#inc{width:44px;padding:0;font-size:22px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--soft);border-radius:12px;padding:4px}
+.seg button{line-height:1.25;padding:8px;font-size:15px}
+#solve{width:100%;min-height:54px;font-size:19px}
+#msg{font-size:15px;min-height:1.55em}#msg.bad{color:var(--bad);font-weight:500}
+#stages{list-style:none;display:grid}
+#stages button{width:100%;display:grid;grid-template-columns:12px 1fr auto;gap:2px 12px;text-align:left;padding:11px 8px;border-radius:0;background:none;border-bottom:1px solid var(--line);align-items:center;font-weight:500}
+#stages button.on{background:var(--soft)}
+#stages i{width:12px;height:12px;border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+#stages small{grid-column:2/4;font-size:14px;font-weight:400;color:var(--dim);line-height:1.5}
+#stages em{font-style:normal;font-variant-numeric:tabular-nums}
+#moves{display:flex;flex-wrap:wrap;gap:4px}
+#moves button{min-height:34px;padding:0 9px;border-radius:7px;font-size:15px;background:none;box-shadow:inset 0 0 0 1px var(--line)}
+#moves button.past{color:var(--dim);background:var(--soft)}
+#moves button.cur{background:var(--btn);color:var(--btnink);font-weight:800}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.head span{font-size:14px;color:var(--dim)}
+#net{width:100%;display:block;touch-action:none}
+#pal{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+#pal button{padding:0;min-height:52px;color:#1d1016;font-size:14px;line-height:1.2;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3)}
+#pal button.w{color:#fff}
+#pal button[aria-pressed=true]{outline:4px solid var(--ink);outline-offset:2px}
+.note{font-size:14px;color:var(--dim)}
+summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 0;font-weight:500}
+details p{font-size:15px;margin-bottom:8px}
+details b{font-weight:800}
+@media(max-width:899px){#panel{padding:20px 16px 40px;overflow:visible}}
+</style>
+<section id="panel">
+  <div class="sec">
+    <div class="row"><label for="n"><h2>阶数</h2></label><button id="dec" aria-label="减一阶">−</button><input id="n" type="number" min="3" max="30" value="5" inputmode="numeric"><button id="inc" aria-label="加一阶">+</button><span class="note">3 到 30 阶</span></div>
+    <div class="row"><button id="mix">随机打乱</button><button id="edit" aria-pressed="false">录入颜色</button><button id="undo" disabled>撤销</button><button id="reset">恢复原样</button></div>
+    <div class="seg" role="group" aria-label="三阶部分的解法"><button id="fast" aria-pressed="true">步数少<br><small>两阶段算法</small></button><button id="layer" aria-pressed="false">看得懂<br><small>分层法</small></button></div>
+    <button id="solve" class="main">求解</button>
+    <p id="msg" role="status"></p>
+  </div>
+  <div class="sec" id="solsec" hidden>
+    <h2>还原过程</h2>
+    <ol id="stages"></ol>
+    <div class="head"><span id="page"></span><button id="copy">复制全部公式</button></div>
+    <div id="moves"></div>
+  </div>
+  <div class="sec" id="netsec">
+    <div class="head"><h2 id="nett">展开图</h2><button id="blank" hidden>清空重填</button></div>
+    <div id="pal" hidden></div>
+    <canvas id="net" aria-label="六个面的展开图"></canvas>
+    <p class="note" id="nethint"></p>
+  </div>
+  <details><summary>公式怎么读</summary>
+    <p><b>R L U D F B</b> 表示正对右、左、上、下、前、后面，把最外一层顺时针转 90°。加 <b>'</b> 是逆时针，加 <b>2</b> 是转 180°。</p>
+    <p><b>Rw</b> 是连同里面一层一起转，<b>3Rw</b> 是外面三层一起转。</p>
+    <p><b>3R</b> 只转从右数第 3 层，<b>2-4R</b> 是第 2 到第 4 层一起转，方向都以右面为准。</p>
+  </details>
+</section>
+</main>
+<script id="core">
+/*SOLVER*/
+</script>
+<script>
+{
+const $ = i => document.getElementById(i), HEX = ['#f8f6f0', '#d8232a', '#12a150', '#ffd500', '#ff7a00', '#1554c7', '#8b8087'];
+const CNAME = ['白', '红', '绿', '黄', '橙', '蓝'], FNAME = ['上', '右', '前', '下', '左', '后'], RATE = [.5, 1, 2, 4, 8, 20, 60, 200, 1000];
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+const INFO = {
+  parity: ['奇偶预处理', 3, '棱块排列为奇排列，先转动内层校正，后面就不会剩下一条翻不过来的棱。'],
+  center: ['合并中心', 5, '把每个面内部的小块凑成同一种颜色，之后每个面的中心当成一整块。'],
+  edge: ['合并棱块', 4, '把同一条棱上的小块配成一整条。做完后只转外层，它就是一个三阶魔方。'],
+  pll2: ['对棱互换', 3, '偶数阶才会出现的情况：两条棱需要对调，用一段固定公式处理。'],
+  phase1: ['三阶第一段：调正朝向', 1, '让所有角块、棱块朝向正确，并让中间层的四条棱回到中间层。'],
+  phase2: ['三阶第二段：全部归位', 2, '上下面任意转，其余面只转 180°，把所有块送回原位。'],
+  cross: ['底层十字', 1, '先拼好底面四条棱。'],
+  f2l: ['前两层', 2, '角块和棱块成对放入四个槽位，完成下面两层。'],
+  oll: ['顶面同色', 3, '用公式让顶面全部翻成一种颜色。'],
+  pll: ['顶层归位', 5, '交换顶层各块的位置，完成还原。'],
+};
+let N = 5, cube, cur, base, moves = [], stages = [], idx = 0, method = 'fast', hist = [], editing = false, brush = 0, playing = false, anim = null, acc = 0, dirty = true, busy = 0, worker = null;
+
+// ---------- 状态 ----------
+function setN(n) { N = n; cube = makeCube(N); cur = cube.solved(); hist = []; $('n').value = N; clearSol(); save(); }
+function clearSol() { stopWorker(); finish(); base = cur.slice(); moves = []; stages = []; idx = 0; playing = false; renderSol(); }
+function remember() { finish(); hist.push(cur.slice()); if (hist.length > 100) hist.shift(); }
+function finish() { if (!anim) return; const a = anim; anim = null; cube.turn(cur, a.m); a.done && a.done(); dirty = true; }
+function start(m, dur, done) { finish(); if (calm.matches || dur < 20) { cube.turn(cur, m); done && done(); dirty = true; return; } anim = { m, t0: performance.now(), dur, done }; dirty = true; }
+const stepDur = () => Math.min(400, 900 / RATE[$('speed').value]);
+function next(d) { if (idx >= moves.length) return; finish(); start(moves[idx], d ?? stepDur(), null); idx++; tick(); }
+function prev() { finish(); if (!idx) return; idx--; start(inv(moves[idx]), stepDur()); tick(); }
+function seek(k) {
+  finish(); k = Math.max(0, Math.min(moves.length, k));
+  if (k < idx && k < idx - k) { cur = base.slice(); idx = 0; }
+  while (idx < k) cube.turn(cur, moves[idx++]);
+  while (idx > k) cube.turn(cur, inv(moves[--idx]));
+  dirty = true; tick();
+}
+function setPlay(p) { if (p && idx >= moves.length) seek(0); playing = p && moves.length > 0; acc = 0; tick(); }
+function manual(m) { if (busy) stopWorker(); remember(); const keep = m; start(keep, 220, null); const a = anim; anim = null; const now = cur; if (a) { const s = cur.slice(); cube.turn(s, m); base = s; moves = []; stages = []; idx = 0; playing = false; cur = now; anim = a; renderSol(); } else clearSol(); msg(''); }
+
+// ---------- 求解 ----------
+function msg(t, bad) { $('msg').textContent = t; $('msg').className = bad ? 'bad' : ''; }
+function stopWorker() { if (worker) worker.terminate(); worker = null; clearInterval(busy); busy = 0; $('solve').textContent = '求解'; }
+function solve(auto) {
+  if (busy) { stopWorker(); msg('已停止。'); return; }
+  finish(); playing = false;
+  const left = cur.reduce((a, c) => a + (c > 5), 0);
+  if (left) return msg(`还有 ${left} 块没有上色。`, true);
+  if (cube.isSolved(cur)) { clearSol(); return msg('魔方已经是还原状态，先打乱或录入颜色。'); }
+  base = cur.slice(); moves = []; stages = []; idx = 0; renderSol();
+  const t0 = Date.now(), PH = { center: '正在合并中心', edge: '正在合并棱块', three: '正在解三阶' }; let ph = '正在分析';
+  const show = () => msg(`${ph}，已用 ${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
+  const done = d => {
+    if (d.phase) { ph = PH[d.phase]; return show(); }
+    stopWorker();
+    if (d.error) return msg(d.error, true);
+    moves = d.moves; stages = d.stages.map(s => ({ id: s.id, n: s.moves.length }));
+    msg(`共 ${moves.length} 步，计算用时 ${((Date.now() - t0) / 1000).toFixed(1)} 秒，已验证能够还原。`);
+    if (editing) setEdit(false);
+    renderSol();
+  };
+  busy = setInterval(show, 100); $('solve').textContent = '停止计算'; show();
+  const run = `onmessage=e=>{const{N,st,method}=e.data;try{const r=solveCube(N,st,{method,progress:phase=>postMessage({phase})});postMessage(r)}catch(x){postMessage({error:x instanceof SolveError?x.message:'求解出错：'+x.message})}}`;
+  const sync = () => setTimeout(() => { let r; try { r = solveCube(N, cur, { method }); } catch (x) { r = { error: x.message }; } done(r); }, 60);
+  try {
+    const url = URL.createObjectURL(new Blob([$('core').textContent + '\n' + run], { type: 'text/javascript' }));
+    worker = new Worker(url); worker.onmessage = e => done(e.data);
+    worker.onerror = e => { e.preventDefault(); if (worker) { worker.terminate(); worker = null; sync(); } };
+    worker.postMessage({ N, st: cur, method });
+  } catch (e) { sync(); }
+}
+
+// ---------- 3D 绘制（画家算法：按转动层把魔方切成三片） ----------
+const cv = $('view'), cx = cv.getContext('2d'); let W = 0, H = 0, yaw = -.62, pitch = .5, scale = 1, oy = 0; const D = 8;
+const viewM = () => { const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(pitch), d = Math.sin(pitch); return [[a, 0, b], [d * b, c, -d * a], [-c * b, d, c * a]]; };
+let VM = viewM();
+const RGB = HEX.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+const spinV = (p, a, c, s) => a === 0 ? [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c] : a === 1 ? [p[2] * s + p[0] * c, p[1], p[2] * c - p[0] * s] : [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const proj = p => { const k = scale / (D - dot(VM[2], p)); return [W / 2 + dot(VM[0], p) * k, oy - dot(VM[1], p) * k]; };
+function poly(q, r) {
+  cx.beginPath();
+  if (!r) { cx.moveTo(...q[0]); cx.lineTo(...q[1]); cx.lineTo(...q[2]); cx.lineTo(...q[3]); }
+  else for (let i = 0; i < 4; i++) { const p = q[i], a = q[(i + 3) % 4], b = q[(i + 1) % 4], L = (u, v) => [u[0] + (v[0] - u[0]) * r, u[1] + (v[1] - u[1]) * r]; const s = L(p, a), e = L(p, b); i ? cx.lineTo(...s) : cx.moveTo(...s); cx.quadraticCurveTo(p[0], p[1], e[0], e[1]); }
+  cx.closePath(); cx.fill();
+}
+function part(axis, lo, hi, ang) {
+  if (lo > hi) return;
+  const c = Math.cos(ang), s = Math.sin(ang), h = 2 / N, B = [[-1, 1], [-1, 1], [-1, 1]]; B[axis] = [-1 + lo * h, -1 + (hi + 1) * h];
+  const cam = spinV(VM[2].map(v => v * D), axis, c, -s), P = p => proj(spinV(p, axis, c, s));
+  const LIGHT = [-.25, .8, .55], gap = N < 8 ? .06 : N < 16 ? .07 : .08, rr = N <= 10 ? .17 : 0;
+  for (let f = 0; f < 6; f++) {
+    const n = NORM[f], a = n.findIndex(x => x), side = n[a] > 0 ? 1 : 0, w = B[a][side];
+    if ((cam[a] - w) * n[a] <= 1e-6) continue;
+    const u = (a + 1) % 3, v = (a + 2) % 3, pt = (x, y) => { const p = [0, 0, 0]; p[a] = w; p[u] = x; p[v] = y; return P(p); };
+    cx.fillStyle = '#17121a'; poly([pt(B[u][0], B[v][0]), pt(B[u][1], B[v][0]), pt(B[u][1], B[v][1]), pt(B[u][0], B[v][1])], 0);
+    if (Math.abs(Math.abs(w) - 1) > 1e-6) continue;
+    const wn = spinV(n, axis, c, s), vn = [dot(VM[0], wn), dot(VM[1], wn), dot(VM[2], wn)], sh = .86 + .16 * Math.max(0, dot(vn, LIGHT));
+    const fill = RGB.map(k => `rgb(${k.map(x => Math.min(255, x * sh) | 0)})`);
+    const r0 = q => axis === q ? [lo, hi] : [0, N - 1], [u0, u1] = r0(u), [v0, v1] = r0(v), p = [0, 0, 0]; p[a] = side ? N - 1 : 0;
+    for (let i = u0; i <= u1; i++) for (let j = v0; j <= v1; j++) {
+      p[u] = i; p[v] = j; cx.fillStyle = fill[cur[cube.idxOf(f, p)]];
+      const x0 = -1 + (i + gap) * h, x1 = -1 + (i + 1 - gap) * h, y0 = -1 + (j + gap) * h, y1 = -1 + (j + 1 - gap) * h;
+      poly([pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1)], rr);
+    }
+  }
+}
+function draw(t) {
+  VM = viewM(); cx.clearRect(0, 0, W, H);
+  cx.fillStyle = 'rgba(30,5,15,.22)'; cx.beginPath(); cx.ellipse(W / 2, oy + scale * .213, scale * .2, scale * .036, 0, 0, 7); cx.fill();
+  if (!anim) return part(0, 0, N - 1, 0);
+  const { a, lo, hi } = anim.m, k = Math.min(1, (t - anim.t0) / anim.dur), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) ** 2, q = anim.m.t === 3 ? -1 : anim.m.t, ang = Math.max(0, e) * q * Math.PI / 2;
+  const h = 2 / N, c = VM[2][a] * D, L = () => part(a, 0, lo - 1, 0), R = () => part(a, hi + 1, N - 1, 0), Mid = () => part(a, lo, hi, ang);
+  if (c > -1 + (hi + 1) * h) { L(); Mid(); R(); } else if (c < -1 + lo * h) { R(); Mid(); L(); } else { L(); R(); Mid(); }
+}
+let lastT = 0;
+function frame(t) {
+  const dt = Math.min(100, t - lastT); lastT = t;
+  if (anim && t - anim.t0 >= anim.dur) finish();
+  if (playing && !anim) {
+    const r = RATE[$('speed').value];
+    if (idx >= moves.length) setPlay(false);
+    else if (r <= 8 && !calm.matches) next(850 / r);
+    else { acc += dt * r / 1000; const k = Math.min(acc | 0, moves.length - idx); if (k) { acc -= k; seek(idx + k); } }
+  }
+  if (anim || dirty) { dirty = false; draw(t); if (!anim) drawNet(); }
+  requestAnimationFrame(frame);
+}
+
+// ---------- 展开图 ----------
+const nc = $('net'), nx = nc.getContext('2d'), NP = [[1, 0], [2, 1], [1, 1], [1, 2], [0, 1], [3, 1]]; let nw = 0, dpr = 1;
+const cell = () => (nw - 9) / (4 * N);
+function drawNet() {
+  if (!nw) return; const s = cell(), g = N > 12 ? .4 : 1; nx.setTransform(dpr, 0, 0, dpr, 0, 0); nx.clearRect(0, 0, nw, nw);
+  for (let f = 0; f < 6; f++) { const x = NP[f][0] * (N * s + 3), y = NP[f][1] * (N * s + 3); nx.fillStyle = '#17121a'; nx.fillRect(x, y, N * s, N * s); for (let i = 0; i < N * N; i++) { nx.fillStyle = HEX[cur[f * N * N + i]]; nx.fillRect(x + i % N * s + g / 2, y + (i / N | 0) * s + g / 2, s - g, s - g); } }
+}
+function netHit(e) { const r = nc.getBoundingClientRect(), s = cell(), b = N * s + 3, x = e.clientX - r.left, y = e.clientY - r.top; for (let f = 0; f < 6; f++) { const c = Math.floor((x - NP[f][0] * b) / s), q = Math.floor((y - NP[f][1] * b) / s); if (c >= 0 && c < N && q >= 0 && q < N) return f * N * N + q * N + c; } return -1; }
+function paint(s) { if (s < 0 || cur[s] === brush) return; cur[s] = brush; base = cur.slice(); dirty = true; palette(); }
+let painting = false;
+nc.onpointerdown = e => { if (!editing) return; const s = netHit(e); if (s < 0) return; nc.setPointerCapture(e.pointerId); painting = true; remember(); paint(s); buttons(); };
+nc.onpointermove = e => { if (painting) paint(netHit(e)); };
+nc.onpointerup = nc.onpointercancel = () => painting = false;
+function palette() {
+  const c = Array(7).fill(0); for (const x of cur) c[x]++;
+  if (!$('pal').children.length) $('pal').innerHTML = CNAME.map((n, i) => `<button id="c${i}" class="${[1, 2, 5].includes(i) ? 'w' : ''}" style="background:${HEX[i]}">${n}<br><span></span></button>`).join('');
+  CNAME.forEach((n, i) => { const b = $('c' + i); b.setAttribute('aria-pressed', brush === i); b.lastChild.textContent = `${c[i]}/${N * N}`; b.onclick = () => { brush = i; palette(); }; });
+}
+function setEdit(on) {
+  editing = on; $('edit').setAttribute('aria-pressed', on); $('edit').textContent = on ? '完成录入' : '录入颜色'; $('pal').hidden = $('blank').hidden = !on; $('nett').textContent = on ? '录入颜色' : '展开图';
+  $('nethint').textContent = on ? '选一种颜色，在展开图或 3D 魔方上点按或拖动上色。展开图中间一行依次是左、前、右、后。标准配色：白对黄，绿对蓝，红对橙；白上绿前时红在右。' : '';
+  if (on) { if (moves.length || busy) clearSol(); palette(); msg(''); }
+}
+
+// ---------- 指针：转视角 / 拖层 / 上色 ----------
+function pick(e) {
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left - W / 2, y = -(e.clientY - r.top - oy), T = v => [0, 1, 2].map(k => v[0] * VM[0][k] + v[1] * VM[1][k] + v[2] * VM[2][k]);
+  const o = T([0, 0, D]), d = T([x / scale, y / scale, -1]); let t0 = -1e9, t1 = 1e9, f = -1;
+  for (let a = 0; a < 3; a++) { let p = (-1 - o[a]) / d[a], q = (1 - o[a]) / d[a], g = [4, 3, 5][a]; if (p > q) { [p, q] = [q, p]; g = [1, 0, 2][a]; } if (p > t0) { t0 = p; f = g; } t1 = Math.min(t1, q); }
+  if (t0 > t1) return null;
+  const p = [0, 1, 2].map(k => o[k] + d[k] * t0), a = NORM[f].findIndex(v => v), l = p.map((v, k) => k === a ? (NORM[f][a] > 0 ? N - 1 : 0) : Math.max(0, Math.min(N - 1, Math.floor((v + 1) * N / 2))));
+  return { f, p, l, a, s: cube.idxOf(f, l) };
+}
+let drag = null;
+cv.onpointerdown = e => { if (drag) return; cv.setPointerCapture(e.pointerId); const h = pick(e); drag = { id: e.pointerId, x: e.clientX, y: e.clientY, h, paint: editing && h }; if (drag.paint) { remember(); paint(h.s); buttons(); } };
+cv.onpointermove = e => {
+  if (!drag) { cv.style.cursor = pick(e) ? (editing ? 'crosshair' : 'pointer') : 'grab'; return; }
+  if (e.pointerId !== drag.id) return;
+  if (drag.paint) { const h = pick(e); if (h) paint(h.s); return; }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (drag.h) {
+    if (Math.hypot(dx, dy) < 10 || drag.used) return; drag.used = true;
+    const { p, a, f, l } = drag.h; let best = null;
+    for (let k = 0; k < 3; k++) if (k !== a) { const q = p.slice(); q[k] += .05; const A = proj(p), B = proj(q), v = [B[0] - A[0], B[1] - A[1]], c = (v[0] * dx + v[1] * dy) / Math.hypot(...v); if (!best || Math.abs(c) > Math.abs(best.c)) best = { c, k }; }
+    const T = [0, 0, 0]; T[best.k] = Math.sign(best.c); const w = cross(NORM[f], T), x = w.findIndex(v => v);
+    manual({ a: x, lo: l[x], hi: l[x], t: w[x] > 0 ? 1 : 3 }); return;
+  }
+  yaw += dx * .009; pitch = Math.max(-1.45, Math.min(1.45, pitch + dy * .009)); drag.x = e.clientX; drag.y = e.clientY; dirty = true;
+};
+cv.onpointerup = cv.onpointercancel = () => drag = null;
+
+// ---------- 面板 ----------
+const stageStart = i => stages.slice(0, i).reduce((a, s) => a + s.n, 0);
+function describe(m) {
+  const near = N - 1 - m.hi <= m.lo, f = AXF[m.a][near ? 0 : 1], from = near ? N - m.hi : m.lo + 1, to = near ? N - m.lo : m.hi + 1, t = near ? 4 - m.t : m.t;
+  return `从${FNAME[f]}面数第 ${from === to ? from : from + ' 到 ' + to} 层，${t === 2 ? '转 180°' : (t === 1 ? '顺' : '逆') + '时针 90°'}`;
+}
+function buttons() { const e = !moves.length; for (const i of ['first', 'prev']) $(i).disabled = e || !idx; for (const i of ['next', 'last']) $(i).disabled = e || idx >= moves.length; $('play').disabled = e; $('play').textContent = playing ? '暂停' : '播放'; $('undo').disabled = !hist.length; }
+let pageKey = '';
+function tick() {
+  buttons(); const L = moves.length, m = moves[idx - 1];
+  $('now').firstChild.textContent = m ? moveName(m, N) : ''; $('now').lastChild.textContent = m ? describe(m) : L ? `共 ${L} 步，按播放开始` : '拖动色块转层，拖动空白处转视角';
+  $('knob').style.left = (L ? idx / L * 100 : 0) + '%'; $('knob').hidden = !L;
+  const tr = $('track'); tr.setAttribute('aria-valuemax', L); tr.setAttribute('aria-valuenow', idx); tr.setAttribute('aria-valuetext', `第 ${idx} 步，共 ${L} 步`);
+  if (!L) return;
+  let k = 0, s = 0; while (k < stages.length - 1 && idx > s + stages[k].n) s += stages[k++].n;
+  [...$('stages').children].forEach((li, i) => { li.firstChild.classList.toggle('on', i === k); li.querySelector('em').textContent = i < k ? `${stages[i].n} 步` : i === k ? `${idx - s} / ${stages[i].n} 步` : `${stages[i].n} 步`; });
+  const SZ = 40, pg = Math.floor(Math.max(0, idx - 1) / SZ), key = pg + '';
+  if (key !== pageKey) { pageKey = key; const a = pg * SZ, b = Math.min(L, a + SZ); $('page').textContent = `第 ${a + 1} 到 ${b} 步，共 ${L} 步`; $('moves').innerHTML = moves.slice(a, b).map((m, i) => `<button data-i="${a + i + 1}">${moveName(m, N)}</button>`).join(''); }
+  for (const b of $('moves').children) { const i = +b.dataset.i; b.className = i === idx ? 'cur' : i < idx ? 'past' : ''; }
+}
+function renderSol() {
+  pageKey = ''; $('solsec').hidden = !moves.length;
+  $('segs').innerHTML = stages.map(s => `<i style="flex:${s.n} 0 0;background:${HEX[INFO[s.id][1]]}"></i>`).join('');
+  $('stages').innerHTML = stages.map((s, i) => `<li><button data-i="${i}"><i style="background:${HEX[INFO[s.id][1]]}"></i><span>${INFO[s.id][0]}</span><em></em><small>${INFO[s.id][2]}</small></button></li>`).join('');
+  dirty = true; tick();
+}
+$('stages').onclick = e => { const b = e.target.closest('button'); if (b) { setPlay(false); seek(stageStart(+b.dataset.i)); } };
+$('moves').onclick = e => { const b = e.target.closest('button'); if (b) { setPlay(false); seek(+b.dataset.i); } };
+$('first').onclick = () => { setPlay(false); seek(0); }; $('last').onclick = () => { setPlay(false); seek(moves.length); };
+$('next').onclick = () => { setPlay(false); next(); }; $('prev').onclick = () => { setPlay(false); prev(); };
+$('play').onclick = () => setPlay(!playing);
+const speedText = () => { $('speedv').textContent = RATE[$('speed').value] + ' 步/秒'; }; $('speed').oninput = () => { speedText(); save(); };
+let sliding = false; const slide = e => { const r = $('track').getBoundingClientRect(); seek(Math.round((e.clientX - r.left) / r.width * moves.length)); };
+$('track').onpointerdown = e => { if (!moves.length) return; setPlay(false); sliding = true; $('track').setPointerCapture(e.pointerId); slide(e); };
+$('track').onpointermove = e => sliding && slide(e); $('track').onpointerup = $('track').onpointercancel = () => sliding = false;
+addEventListener('keydown', e => {
+  if (e.target.matches('input') || !moves.length || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === ' ' && !e.target.closest('button,summary')) { e.preventDefault(); setPlay(!playing); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); setPlay(false); next(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); setPlay(false); prev(); }
+});
+const pickN = v => { v = Math.max(3, Math.min(30, Math.round(+v) || 3)); if (v !== N) { const e = editing; setN(v); if (e) palette(); msg(''); } $('n').value = N; };
+$('n').onchange = e => pickN(e.target.value); $('dec').onclick = () => pickN(N - 1); $('inc').onclick = () => pickN(N + 1);
+function mix() { remember(); setEdit(false); cur = cube.solved(); for (const m of scramble(N)) cube.turn(cur, m); clearSol(); msg('已随机打乱。'); }
+$('mix').onclick = mix;
+$('reset').onclick = () => { remember(); cur = cube.solved(); clearSol(); msg(''); if (editing) palette(); };
+$('undo').onclick = () => { finish(); if (!hist.length) return; cur = hist.pop(); clearSol(); msg(''); if (editing) palette(); };
+$('edit').onclick = () => setEdit(!editing);
+$('blank').onclick = () => { remember(); cur.fill(6); if (N % 2) for (let f = 0; f < 6; f++) cur[f * N * N + (N * N - 1) / 2] = f; clearSol(); palette(); };
+$('solve').onclick = () => solve();
+function setMethod(m) { method = m; $('fast').setAttribute('aria-pressed', m === 'fast'); $('layer').setAttribute('aria-pressed', m === 'layer'); save(); }
+for (const m of ['fast', 'layer']) $(m).onclick = () => { if (method === m) return; setMethod(m); if (moves.length) { seek(0); solve(); } };
+$('copy').onclick = async () => {
+  let i = 0; const t = stages.map(s => `${INFO[s.id][0]}（${s.n} 步）\n` + moves.slice(i, i += s.n).map(m => moveName(m, N)).join(' ')).join('\n\n');
+  try { await navigator.clipboard.writeText(t); $('copy').textContent = '已复制'; } catch (e) { $('copy').textContent = '浏览器不允许复制'; }
+  setTimeout(() => $('copy').textContent = '复制全部公式', 1600);
+};
+function save() { try { localStorage.setItem('nxn', JSON.stringify({ N, method, speed: $('speed').value })); } catch (e) { } }
+
+// ---------- 启动 ----------
+const sizer = new ResizeObserver(() => {
+  dpr = Math.min(2, devicePixelRatio || 1);
+  W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); scale = Math.min(W * 2.4, (H - 50) * 2.2); oy = H / 2 + 22;
+  const w = $('netsec').clientWidth; if (w !== nw) { nw = w; nc.style.aspectRatio = '4/3'; nc.width = nw * dpr; nc.height = nw * .75 * dpr; } dirty = true;
+});
+function boot() {
+  let o = {}; try { o = JSON.parse(localStorage.getItem('nxn')) || {}; } catch (e) { }
+  if (o.speed) $('speed').value = o.speed; speedText(); setMethod(o.method === 'layer' ? 'layer' : 'fast'); setEdit(false);
+  setN(o.N >= 3 && o.N <= 30 ? o.N : 5); mix(); hist = [];
+  if (N <= 10) solve(); else msg('已随机打乱，按求解开始。');
+  sizer.observe(cv); sizer.observe($('netsec')); requestAnimationFrame(frame);
+}
+boot();
+}
+</script>
+</body>
+</html>

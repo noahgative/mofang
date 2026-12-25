@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>N 阶魔方求解器</title>
+<meta name="description" content="中文的 N 阶魔方求解与演示工具（NxN Rubik's cube solver），支持 3 到 30 阶。可以随机打乱、用鼠标拖动转层，或照着实物录入颜色，然后自动求解，并在 3D 魔方上逐步播放还原过程。粉色舞台上是一个可旋转的 3D 魔方，旁边是阶段列表、公式和展开图。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;800&display=swap" media="print" onload="this.media='all'">
+<style>
+:root{color-scheme:light dark;--stage:light-dark(#ffb4c8,#4b152b);--floor:light-dark(#f799b3,#3a0f20);--bg:light-dark(#fff,#1a0f14);--ink:light-dark(#1d1016,#fbeef2);--dim:light-dark(#6d5a62,#bba3ac);--line:light-dark(#ead9df,#3c2730);--soft:light-dark(#fdeef2,#2a1820);--btn:light-dark(#1d1016,#ffb4c8);--btnink:light-dark(#fff,#1d1016);--bad:light-dark(#b3121d,#ff9a9a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;overflow-x:clip}
+h1,h2,p,ol{margin:0;padding:0}
+h2{font-size:17px;font-weight:800;line-height:1.3}
+button,input,summary{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:10px;background:var(--soft);padding:0 16px;font-weight:500;cursor:pointer;touch-action:manipulation}
+button:hover:not(:disabled){box-shadow:inset 0 0 0 2px var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:var(--btn);color:var(--btnink);font-weight:800}
+button[aria-pressed=true]{background:var(--btn);color:var(--btnink)}
+:focus-visible{outline:3px solid #1554c7;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,430px);height:100%}
+#stage{position:relative;background:linear-gradient(var(--stage) 0 68%,var(--floor) 68%);display:flex;flex-direction:column;overflow:hidden}
+#stage header{padding:20px 24px 0;display:flex;justify-content:space-between;gap:16px;align-items:flex-start;position:absolute;inset:0 0 auto;pointer-events:none;z-index:1}
+h1{white-space:nowrap;font-size:clamp(24px,3.2vw,40px);line-height:1.1;font-weight:800}
+#now{text-align:right}
+#now b{display:block;font-size:clamp(28px,4vw,52px);line-height:1;font-weight:800;min-height:1em;white-space:nowrap}
+#now span{font-size:14px}
+#view{flex:1;min-height:0;width:100%;touch-action:none;cursor:grab;display:block}
+#bar{padding:12px 24px 18px;background:var(--bg);display:grid;gap:10px}
+#track{position:relative;height:28px;cursor:pointer;touch-action:none}
+#segs{position:absolute;inset:9px 0;display:flex;gap:2px;border-radius:5px;overflow:hidden;background:var(--line)}
+#segs i{display:block;height:100%;min-width:3px}
+#knob{position:absolute;top:0;width:10px;height:28px;margin-left:-5px;border-radius:5px;background:var(--ink);box-shadow:0 0 0 3px var(--bg)}
+#keys{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#keys button{padding:0 13px}
+#play{min-width:88px}
+#keys label{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:14px}
+#speed{width:110px;accent-color:var(--ink);height:44px}
+#speedv{width:78px;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:899px){html,body{height:auto}main{display:block}#stage{height:min(82svh,680px)}#stage header{padding:14px 16px 0}#bar{padding:8px 16px 14px}}
+@media(max-width:520px){#keys button{padding:0 8px;flex:1 1 auto;font-size:15px}#play{min-width:64px}#keys label{width:100%}#speed{flex:1}h1{font-size:21px}#now span{font-size:13px}}
+</style>
+<main>
+<section id="stage" aria-label="魔方演示">
+  <header><h1>N 阶魔方求解器</h1><div id="now" aria-live="off"><b></b><span></span></div></header>
+  <canvas id="view" aria-label="可旋转的 3D 魔方"></canvas>
+  <div id="bar">
+    <div id="track" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><div id="segs"></div><div id="knob"></div></div>
+    <div id="keys">
+      <button id="first">开头</button><button id="prev">上一步</button><button id="play" class="main">播放</button><button id="next">下一步</button><button id="last">结尾</button>
+      <label for="speed">速度 <input type="range" id="speed" min="0" max="8" step="1" value="2"><span id="speedv"></span></label>
+    </div>
+  </div>
+</section>
+<style>
+#panel{overflow-y:auto;padding:22px 24px 40px;display:grid;gap:24px;align-content:start}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sec{display:grid;gap:12px}
+#n{width:68px;height:44px;border:2px solid var(--ink);border-radius:10px;background:none;text-align:center;font-weight:800;font-size:20px;appearance:textfield;-moz-appearance:textfield}
+#n::-webkit-inner-spin-button{display:none}
+#dec,#inc{width:44px;padding:0;font-size:22px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--soft);border-radius:12px;padding:4px}
+.seg button{line-height:1.25;padding:8px;font-size:15px}
+#solve{width:100%;min-height:54px;font-size:19px}
+#msg{font-size:15px;min-height:1.55em}#msg.bad{color:var(--bad);font-weight:500}
+#stages{list-style:none;display:grid}
+#stages button{width:100%;display:grid;grid-template-columns:12px 1fr auto;gap:2px 12px;text-align:left;padding:11px 8px;border-radius:0;background:none;border-bottom:1px solid var(--line);align-items:center;font-weight:500}
+#stages button.on{background:var(--soft)}
+#stages i{width:12px;height:12px;border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+#stages small{grid-column:2/4;font-size:14px;font-weight:400;color:var(--dim);line-height:1.5}
+#stages em{font-style:normal;font-variant-numeric:tabular-nums}
+#moves{display:flex;flex-wrap:wrap;gap:4px}
+#moves button{min-height:34px;padding:0 9px;border-radius:7px;font-size:15px;background:none;box-shadow:inset 0 0 0 1px var(--line)}
+#moves button.past{color:var(--dim);background:var(--soft)}
+#moves button.cur{background:var(--btn);color:var(--btnink);font-weight:800}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.head span{font-size:14px;color:var(--dim)}
+#net{width:100%;display:block;touch-action:none}
+#pal{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+#pal button{padding:0;min-height:52px;color:#1d1016;font-size:14px;line-height:1.2;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3)}
+#pal button.w{color:#fff}
+#pal button[aria-pressed=true]{outline:4px solid var(--ink);outline-offset:2px}
+.note{font-size:14px;color:var(--dim)}
+summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 0;font-weight:500}
+details p{font-size:15px;margin-bottom:8px}
+details b{font-weight:800}
+@media(max-width:899px){#panel{padding:20px 16px 40px;overflow:visible}}
+</style>
+<section id="panel">
+  <div class="sec">
+    <div class="row"><label for="n"><h2>阶数</h2></label><button id="dec" aria-label="减一阶">−</button><input id="n" type="number" min="3" max="30" value="5" inputmode="numeric"><button id="inc" aria-label="加一阶">+</button><span class="note">3 到 30 阶</span></div>
+    <div class="row"><button id="mix">随机打乱</button><button id="edit" aria-pressed="false">录入颜色</button><button id="undo" disabled>撤销</button><button id="reset">恢复原样</button></div>
+    <div class="seg" role="group" aria-label="三阶部分的解法"><button id="fast" aria-pressed="true">步数少<br><small>两阶段算法</small></button><button id="layer" aria-pressed="false">看得懂<br><small>分层法</small></button></div>
+    <button id="solve" class="main">求解</button>
+    <p id="msg" role="status"></p>
+  </div>
+  <div class="sec" id="solsec" hidden>
+    <h2>还原过程</h2>
+    <ol id="stages"></ol>
+    <div class="head"><span id="page"></span><button id="copy">复制全部公式</button></div>
+    <div id="moves"></div>
+  </div>
+  <div class="sec" id="netsec">
+    <div class="head"><h2 id="nett">展开图</h2><button id="blank" hidden>清空重填</button></div>
+    <div id="pal" hidden></div>
+    <canvas id="net" aria-label="六个面的展开图"></canvas>
+    <p class="note" id="nethint"></p>
+  </div>
+  <details><summary>公式怎么读</summary>
+    <p><b>R L U D F B</b> 表示正对右、左、上、下、前、后面，把最外一层顺时针转 90°。加 <b>'</b> 是逆时针，加 <b>2</b> 是转 180°。</p>
+    <p><b>Rw</b> 是连同里面一层一起转，<b>3Rw</b> 是外面三层一起转。</p>
+    <p><b>3R</b> 只转从右数第 3 层，<b>2-4R</b> 是第 2 到第 4 层一起转，方向都以右面为准。</p>
+  </details>
+</section>
+</main>
+<script id="core">
+// ===== 魔方模型与求解核心（主线程和 Worker 共用） =====
+// 面与颜色编号：0=U 1=R 2=F 3=D 4=L 5=B；坐标 x→右 y→上 z→朝向观察者
+// 一步转动 m = {a:轴0/1/2, lo, hi:层号范围(沿轴正向 0..N-1), t:1..3 绕正轴右手方向的 90° 次数}
+const FACES = 'URFDLB';
+const NORM = [[0, 1, 0], [1, 0, 0], [0, 0, 1], [0, -1, 0], [-1, 0, 0], [0, 0, -1]];
+const faceOf = v => v[1] === 1 ? 0 : v[0] === 1 ? 1 : v[2] === 1 ? 2 : v[1] === -1 ? 3 : v[0] === -1 ? 4 : 5;
+const rot90 = (v, a) => a === 0 ? [v[0], -v[2], v[1]] : a === 1 ? [v[2], v[1], -v[0]] : [-v[1], v[0], v[2]];
+
+const cubeCache = new Map();
+function makeCube(N) {
+  if (cubeCache.has(N)) return cubeCache.get(N);
+  const M = N - 1, NN = N * N, total = 6 * NN;
+  // 贴纸编号 -> 层坐标
+  function posOf(s) {
+    const f = s / NN | 0, r = (s % NN) / N | 0, c = s % N;
+    switch (f) {
+      case 0: return [c, M, r];
+      case 1: return [M, M - r, M - c];
+      case 2: return [c, M - r, M];
+      case 3: return [c, 0, M - r];
+      case 4: return [0, M - r, c];
+      default: return [M - c, M - r, 0];
+    }
+  }
+  function idxOf(f, p) {
+    const [x, y, z] = p;
+    switch (f) {
+      case 0: return z * N + x;
+      case 1: return NN + (M - y) * N + (M - z);
+      case 2: return 2 * NN + (M - y) * N + x;
+      case 3: return 3 * NN + (M - z) * N + x;
+      case 4: return 4 * NN + (M - y) * N + z;
+      default: return 5 * NN + (M - y) * N + (M - x);
+    }
+  }
+  const pos = Array.from({ length: total }, (_, s) => posOf(s));
+  function spin(s, a) { // 贴纸绕 a 轴转 90° 后的编号
+    const p = pos[s].map(v => 2 * v - M), q = rot90(p, a).map(v => (v + M) / 2);
+    return idxOf(faceOf(rot90(NORM[s / NN | 0], a)), q);
+  }
+  const spinTab = [0, 1, 2].map(a => Int32Array.from({ length: total }, (_, s) => spin(s, a)));
+  const cycles = [0, 1, 2].map(a => {
+    const L = Array.from({ length: N }, () => []), seen = new Uint8Array(total);
+    for (let s = 0; s < total; s++) {
+      if (seen[s]) continue;
+      const c = [s]; let q = spinTab[a][s];
+      while (q !== s) { c.push(q); q = spinTab[a][q]; }
+      c.forEach(k => seen[k] = 1);
+      if (c.length === 4) L[pos[s][a]].push(...c);
+    }
+    return L.map(l => Int32Array.from(l));
+  });
+  function turn(st, m) {
+    const t = m.t & 3; if (!t) return st;
+    for (let l = m.lo; l <= m.hi; l++) {
+      const c = cycles[m.a][l];
+      for (let i = 0; i < c.length; i += 4) {
+        const p = c[i], q = c[i + 1], r = c[i + 2], s = c[i + 3];
+        const P = st[p], Q = st[q], R = st[r], S = st[s];
+        if (t === 1) { st[q] = P; st[r] = Q; st[s] = R; st[p] = S; }
+        else if (t === 2) { st[r] = P; st[s] = Q; st[p] = R; st[q] = S; }
+        else { st[s] = P; st[p] = Q; st[q] = R; st[r] = S; }
+      }
+    }
+    return st;
+  }
+  function track(s, m) { // 单个贴纸经过一步之后的位置
+    const l = pos[s][m.a];
+    if (l < m.lo || l > m.hi) return s;
+    for (let i = m.t & 3; i--;) s = spinTab[m.a][s];
+    return s;
+  }
+  const solved = () => Uint8Array.from({ length: total }, (_, s) => s / NN | 0);
+  const isSolved = st => { for (let s = 0; s < total; s++) if (st[s] !== st[(s / NN | 0) * NN]) return false; return true; };
+  const cube = { N, M, NN, total, pos, idxOf, turn, track, solved, isSolved, spinTab };
+  cubeCache.set(N, cube);
+  return cube;
+}
+
+// ---------- 转动的书写 ----------
+const AXF = [[1, 4], [0, 3], [2, 5]]; // 每个轴的 [正向面, 负向面]
+function moveName(m, N) {
+  const M = N - 1, near = M - m.hi <= m.lo; // 靠近正向面
+  const from = near ? N - m.hi : m.lo + 1, to = near ? N - m.lo : m.hi + 1;
+  const f = FACES[AXF[m.a][near ? 0 : 1]], t = near ? 4 - m.t : m.t; // 面顺时针 = 绕外法线负转
+  const base = from === 1 ? (to === 1 ? f : (to === 2 ? '' : to) + f + 'w') : from === to ? from + f : from + '-' + to + f;
+  return base + (t === 1 ? '' : t === 2 ? '2' : "'");
+}
+function outer(name, N) { // 'R' "U'" 'F2' -> 转动
+  const f = FACES.indexOf(name[0]), a = [1, 0, 2, 1, 0, 2][f], plus = f < 3;
+  const q = name[1] === '2' ? 2 : name[1] === "'" ? 3 : 1, l = plus ? N - 1 : 0;
+  return { a, lo: l, hi: l, t: plus ? 4 - q : q };
+}
+const alg = (s, N) => s.split(' ').map(x => outer(x, N));
+const inv = m => ({ a: m.a, lo: m.lo, hi: m.hi, t: 4 - m.t });
+
+function simplify(ms, N) { // 合并同轴连续转动
+  let out = ms, len;
+  do {
+    len = out.length;
+    const res = [];
+    for (let i = 0; i < out.length;) {
+      const a = out[i].a, v = new Int8Array(N); let j = i;
+      for (; j < out.length && out[j].a === a; j++) for (let l = out[j].lo; l <= out[j].hi; l++) v[l] = (v[l] + out[j].t) & 3;
+      if (j - i === 1) res.push(out[i]);
+      else for (let l = 0; l < N;) {
+        let e = l; while (e + 1 < N && v[e + 1] === v[l]) e++;
+        if (v[l]) res.push({ a, lo: l, hi: e, t: v[l] });
+        l = e + 1;
+      }
+      i = j;
+    }
+    out = res;
+  } while (out.length < len);
+  return out;
+}
+
+function scramble(N, rnd = Math.random) {
+  const n = N === 3 ? 25 : Math.min(20 * (N - 2), 400), out = []; let last = -1;
+  while (out.length < n) {
+    const a = rnd() * 3 | 0; if (a === last) continue; last = a;
+    const w = rnd() * Math.floor(N / 2) | 0, t = 1 + (rnd() * 3 | 0);
+    out.push(rnd() < .5 ? { a, lo: 0, hi: w, t } : { a, lo: N - 1 - w, hi: N - 1, t });
+  }
+  return out;
+}
+
+// ---------- 24 个整体旋转 ----------
+const ROTS = (() => {
+  const seen = new Map(), start = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], q = [start];
+  seen.set(JSON.stringify(start), start);
+  while (q.length) {
+    const m = q.pop();
+    for (let a = 0; a < 3; a++) { const n = m.map(v => rot90(v, a).map(x => x + 0)), k = JSON.stringify(n); if (!seen.has(k)) { seen.set(k, n); q.push(n); } }
+  }
+  return [...seen.values()]; // m[i] = 第 i 个基向量的像
+})();
+const rotVec = (g, v) => [0, 1, 2].map(k => v[0] * g[0][k] + v[1] * g[1][k] + v[2] * g[2][k]);
+const rotFace = (g, f) => faceOf(rotVec(g, NORM[f]));
+function rotMove(g, m, N) {
+  const a = g[m.a].findIndex(x => x), s = g[m.a][a];
+  return s > 0 ? { a, lo: m.lo, hi: m.hi, t: m.t } : { a, lo: N - 1 - m.hi, hi: N - 1 - m.lo, t: 4 - m.t };
+}
+
+// ---------- 有向棱位 (f,g)：24 个；j 沿 f×g 方向 ----------
+const DIR = [], DIRI = {};
+for (let f = 0; f < 6; f++) for (let g = 0; g < 6; g++) if (g !== f && g % 3 !== f % 3) { DIRI[f * 6 + g] = DIR.length; DIR.push([f, g]); }
+const REV = DIR.map(([f, g]) => DIRI[g * 6 + f]);
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const edgeCache = new Map();
+function edgeIdx(cube) { // [p][j] -> [f 面贴纸, g 面贴纸]
+  if (edgeCache.has(cube.N)) return edgeCache.get(cube.N);
+  const { M, N, idxOf } = cube;
+  const r = DIR.map(([f, g]) => {
+    const d = cross(NORM[f], NORM[g]);
+    return Array.from({ length: N }, (_, j) => {
+      const p = [0, 1, 2].map(k => { const v = NORM[f][k] + NORM[g][k]; return v ? (v > 0 ? M : 0) : d[k] > 0 ? j : M - j; });
+      return [idxOf(f, p), idxOf(g, p)];
+    });
+  });
+  edgeCache.set(cube.N, r); return r;
+}
+const outerDirPerm = (() => { // 18 个外层转动对有向棱位的作用
+  const out = [];
+  for (const f of FACES) for (const s of ['', '2', "'"]) {
+    const m = outer(f + s, 3), l = m.lo - 1, perm = DIR.map(([p, q]) => {
+      let u = NORM[p], v = NORM[q];
+      if (u[m.a] + v[m.a] === l) for (let i = m.t; i--;) { u = rot90(u, m.a); v = rot90(v, m.a); }
+      return DIRI[faceOf(u) * 6 + faceOf(v)];
+    });
+    out.push({ name: f + s, perm });
+  }
+  return out;
+})();
+
+function permSign(p) { let s = 1; const seen = []; for (let i = 0; i < p.length; i++) { if (seen[i]) continue; let l = 0; for (let j = i; !seen[j]; j = p[j]) { seen[j] = 1; l++; } if (l % 2 === 0) s = -s; } return s; }
+
+// ===== 3 阶：方块表示 =====
+const cF = [[8, 9, 20], [6, 18, 38], [0, 36, 47], [2, 45, 11], [29, 26, 15], [27, 44, 24], [33, 53, 42], [35, 17, 51]];
+const eF = [[5, 10], [7, 19], [3, 37], [1, 46], [32, 16], [28, 25], [30, 43], [34, 52], [23, 12], [21, 41], [50, 39], [48, 14]];
+const cC = cF.map(t => t.map(x => x / 9 | 0)), eC = eF.map(t => t.map(x => x / 9 | 0));
+class SolveError extends Error { }
+function toCubies(f) { // 54 贴纸(数值=应在的面) -> {cp,co,ep,eo}
+  const cp = [], co = [], ep = [], eo = [];
+  for (let i = 0; i < 8; i++) {
+    const c = cF[i].map(x => f[x]), o = c.findIndex(x => x === 0 || x === 3);
+    const j = o < 0 ? -1 : cC.findIndex(k => k[0] === c[o] && k[1] === c[(o + 1) % 3] && k[2] === c[(o + 2) % 3]);
+    if (j < 0) throw new SolveError('有角块的三种颜色组合不存在（或顺时针顺序颠倒），请检查 8 个角的颜色。');
+    cp.push(j); co.push(o);
+  }
+  for (let i = 0; i < 12; i++) {
+    const [a, b] = eF[i].map(x => f[x]);
+    let j = eC.findIndex(k => k[0] === a && k[1] === b), o = 0;
+    if (j < 0) { j = eC.findIndex(k => k[0] === b && k[1] === a); o = 1; }
+    if (j < 0) throw new SolveError('有棱块的两种颜色组合不存在（例如同色或对面色相邻），请检查棱块。');
+    ep.push(j); eo.push(o);
+  }
+  return { cp, co, ep, eo };
+}
+function checkCubies(c) {
+  if (new Set(c.cp).size < 8) throw new SolveError('有角块重复出现，请检查 8 个角的颜色。');
+  if (new Set(c.ep).size < 12) throw new SolveError('有棱块重复出现，请检查 12 条棱的颜色。');
+  if (c.co.reduce((a, b) => a + b) % 3) throw new SolveError('有一个角块被原地拧转了，这个状态无法通过转动得到。');
+}
+function checkParity(c) {
+  if (c.eo.reduce((a, b) => a + b) & 1) throw new SolveError('有一条棱被原地翻转了，这个状态无法通过转动得到。');
+  if (permSign(c.cp) !== permSign(c.ep)) throw new SolveError('有两块被互换了位置，这个状态无法通过转动得到。');
+}
+const mul = (s, m) => ({
+  cp: m.cp.map(i => s.cp[i]), co: m.cp.map((k, i) => (s.co[k] + m.co[i]) % 3),
+  ep: m.ep.map(i => s.ep[i]), eo: m.ep.map((k, i) => (s.eo[k] + m.eo[i]) & 1),
+});
+const ID3 = { cp: [0, 1, 2, 3, 4, 5, 6, 7], co: Array(8).fill(0), ep: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], eo: Array(12).fill(0) };
+const MN = []; for (const f of FACES) for (const s of ['', '2', "'"]) MN.push(f + s);
+const MC = (() => { const c = makeCube(3); return MN.map(n => toCubies(c.turn(c.solved(), outer(n, 3)))); })();
+const macro = s => s.split(' ').reduce((a, n) => mul(a, MC[MN.indexOf(n)]), ID3);
+
+// ---------- 两阶段算法（Kociemba） ----------
+const CNK = Array.from({ length: 13 }, (_, n) => Array.from({ length: 6 }, (_, k) => { let r = 1; for (let i = 0; i < k; i++) r = r * (n - i) / (i + 1); return Math.round(r); }));
+function rankPerm(p, n) { let r = 0; for (let i = 0; i < n; i++) { let c = 0; for (let j = i + 1; j < n; j++) if (p[j] < p[i]) c++; r = r * (n - i) + c; } return r; }
+function unrankPerm(r, n) { const d = []; for (let i = 1; i <= n; i++) { d.unshift(r % i); r = r / i | 0; } const a = Array.from({ length: n }, (_, i) => i); return d.map(k => a.splice(k, 1)[0]); }
+const getTwist = c => { let r = 0; for (let i = 0; i < 7; i++) r = r * 3 + c.co[i]; return r; };
+const getFlip = c => { let r = 0; for (let i = 0; i < 11; i++) r = r * 2 + c.eo[i]; return r; };
+const getSlice = ep => { let r = 0, k = 4; for (let i = 11; i >= 0; i--) if (ep[i] >= 8) r += CNK[i][k--]; return r; };
+let KT = null;
+const P2 = [0, 1, 2, 4, 7, 9, 10, 11, 13, 16]; // U U2 U' R2 F2 D D2 D' L2 B2
+function kociembaTables() {
+  if (KT) return KT;
+  const tw = new Uint16Array(2187 * 18), fl = new Uint16Array(2048 * 18), sl = new Uint16Array(495 * 18);
+  for (let i = 0; i < 2187; i++) { const co = []; let r = i, s = 0; for (let k = 6; k >= 0; k--) { co[k] = r % 3; s += co[k]; r = r / 3 | 0; } co[7] = (3 - s % 3) % 3; for (let m = 0; m < 18; m++) tw[i * 18 + m] = getTwist({ co: MC[m].cp.map((k, q) => (co[k] + MC[m].co[q]) % 3) }); }
+  for (let i = 0; i < 2048; i++) { const eo = []; let r = i, s = 0; for (let k = 10; k >= 0; k--) { eo[k] = r & 1; s += eo[k]; r >>= 1; } eo[11] = s & 1; for (let m = 0; m < 18; m++) fl[i * 18 + m] = getFlip({ eo: MC[m].ep.map((k, q) => (eo[k] + MC[m].eo[q]) & 1) }); }
+  for (let mask = 0; mask < 4096; mask++) {
+    const e = []; let n = 0; for (let k = 0; k < 12; k++) if (mask >> k & 1) { e[k] = 8; n++; } else e[k] = 0;
+    if (n === 4) { const i = getSlice(e); for (let m = 0; m < 18; m++) sl[i * 18 + m] = getSlice(MC[m].ep.map(k => e[k])); }
+  }
+  const cp = new Uint16Array(40320 * 10), ep = new Uint16Array(40320 * 10), sp = new Uint8Array(240), q = new Uint8Array(8);
+  for (let i = 0; i < 40320; i++) {
+    const p = unrankPerm(i, 8);
+    for (let m = 0; m < 10; m++) {
+      const c = MC[P2[m]];
+      for (let k = 0; k < 8; k++) q[k] = p[c.cp[k]]; cp[i * 10 + m] = rankPerm(q, 8);
+      for (let k = 0; k < 8; k++) q[k] = p[c.ep[k]]; ep[i * 10 + m] = rankPerm(q, 8);
+    }
+  }
+  for (let i = 0; i < 24; i++) { const p = unrankPerm(i, 4); for (let m = 0; m < 10; m++) sp[i * 10 + m] = rankPerm([0, 1, 2, 3].map(k => p[MC[P2[m]].ep[k + 8] - 8]), 4); }
+  const prune = (A, na, B, nb, b0, nm) => {
+    const d = new Int8Array(na * nb).fill(-1); let q = [b0]; d[b0] = 0;
+    for (let dep = 1; q.length; dep++) { const n = []; for (const s of q) { const a = s / nb | 0, b = s % nb; for (let m = 0; m < nm; m++) { const t = A[a * nm + m] * nb + B[b * nm + m]; if (d[t] < 0) { d[t] = dep; n.push(t); } } } q = n; }
+    return d;
+  };
+  const s0 = getSlice(ID3.ep);
+  return KT = { tw, fl, sl, cp, ep, sp, s0, pt: prune(tw, 2187, sl, 495, s0, 18), pf: prune(fl, 2048, sl, 495, s0, 18), pc: prune(cp, 40320, sp, 24, 0, 10), pe: prune(ep, 40320, sp, 24, 0, 10) };
+}
+function kociemba(c, budget = 500, good = 20) {
+  const T = kociembaTables(), t0 = Date.now();
+  let best = null, max = 31, stop = false; const path = [];
+  const okNext = (m, p) => { const f = m / 3 | 0, g = p / 3 | 0; return p < 0 || (f !== g && !(f % 3 === g % 3 && f < g)); };
+  function phase2(cc, d1) {
+    const cp = rankPerm(cc.cp, 8), ep = rankPerm(cc.ep, 8), sp = rankPerm(cc.ep.slice(8).map(x => x - 8), 4);
+    const h = Math.max(T.pc[cp * 24 + sp], T.pe[ep * 24 + sp]), p2 = [];
+    const lim = Math.min(max - 1 - d1, 18);
+    const dfs = (a, b, s, left, last) => {
+      if (!left) return a + b + s === 0;
+      for (let i = 0; i < 10; i++) {
+        const m = P2[i]; if (!okNext(m, last)) continue;
+        const x = T.cp[a * 10 + i], y = T.ep[b * 10 + i], z = T.sp[s * 10 + i];
+        if (T.pc[x * 24 + z] >= left || T.pe[y * 24 + z] >= left) continue;
+        p2[p2.length] = m; if (dfs(x, y, z, left - 1, m)) return true; p2.length--;
+      }
+      return false;
+    };
+    for (let d = h; d <= lim; d++) {
+      if (d > 11 && best && Date.now() - t0 > budget) return;
+      if (dfs(cp, ep, sp, d, d1 ? path[d1 - 1] : -1)) { best = [path.slice(0, d1), p2.slice()]; max = d1 + d; return; }
+    }
+  }
+  function phase1(t, f, s, left, last, cur) {
+    if (stop) return;
+    if (!left) {
+      if (t || f || s !== T.s0) return;
+      phase2(cur, path.length);
+      if (max <= good || (best && Date.now() - t0 > budget)) stop = true;
+      return;
+    }
+    for (let m = 0; m < 18; m++) {
+      if (!okNext(m, last)) continue;
+      const x = T.tw[t * 18 + m], y = T.fl[f * 18 + m], z = T.sl[s * 18 + m];
+      if (T.pt[x * 495 + z] >= left || T.pf[y * 495 + z] >= left) continue;
+      path.push(m); phase1(x, y, z, left - 1, m, mul(cur, MC[m])); path.pop();
+      if (stop) return;
+    }
+  }
+  const t = getTwist(c), f = getFlip(c), s = getSlice(c.ep);
+  for (let d = Math.max(T.pt[t * 495 + s], T.pf[f * 495 + s]); d < max && !stop; d++) { phase1(t, f, s, d, -1, c); if (best && Date.now() - t0 > budget) break; }
+  return best.map(p => p.map(m => MN[m]));
+}
+
+// ---------- 分层法（底十字 → 前两层 → 顶面 → 顶层） ----------
+const YROT = { U: 'U', D: 'D', F: 'R', R: 'B', B: 'L', L: 'F' };
+const yAlg = (s, k) => { while (k--) s = s.replace(/[A-Z]/g, c => YROT[c]); return s; };
+let CROSS = null;
+function crossTable() {
+  if (CROSS) return CROSS;
+  // 四条底棱的 (位置*2+朝向)
+  const mv = MC.map(m => { const r = []; m.ep.forEach((k, i) => { for (let o = 0; o < 2; o++) r[k * 2 + o] = i * 2 + ((o + m.eo[i]) & 1); }); return r; });
+  const d = new Int8Array(24 ** 4).fill(-1), key = a => ((a[0] * 24 + a[1]) * 24 + a[2]) * 24 + a[3];
+  let q = [[8, 10, 12, 14]]; d[key(q[0])] = 0;
+  for (let k = 1; q.length; k++) { const n = []; for (const s of q) for (const m of mv) { const t = s.map(x => m[x]), i = key(t); if (d[i] < 0) { d[i] = k; n.push(t); } } q = n; }
+  return CROSS = { d, mv, key };
+}
+function dijkstra(start, key, goal, macros) { // 小状态空间最短路
+  const dist = new Map([[key(start), 0]]), from = new Map(), Q = [[start]]; // 按步数分桶
+  for (let c = 0; c < Q.length; c++) for (const s of Q[c] || []) {
+    const k = key(s); if (dist.get(k) !== c) continue;
+    if (goal(s)) { const out = []; for (let x = k; from.has(x);) { const [p, m] = from.get(x); out.unshift(m.s); x = p; } return { moves: out.join(' ').split(' ').filter(Boolean), state: s }; }
+    for (const m of macros) {
+      const t = mul(s, m.c), kk = key(t), nc = c + m.n;
+      if (!dist.has(kk) || dist.get(kk) > nc) { dist.set(kk, nc); from.set(kk, [k, m]); (Q[nc] = Q[nc] || []).push(t); }
+    }
+  }
+  return null;
+}
+let LB = null;
+function lblMacros() {
+  if (LB) return LB;
+  const mk = s => ({ s, n: s.split(' ').length, c: macro(s) }), U = ['U', 'U2', "U'"].map(mk);
+  const around = l => l.flatMap(s => [0, 1, 2, 3].map(k => mk(yAlg(s, k))));
+  const slot = [0, 1, 2, 3].map(k => ['U', 'U2', "U'"].flatMap(u => [`R ${u} R'`, `F' ${u} F`]).map(s => mk(yAlg(s, k))));
+  return LB = {
+    U, slot,
+    oll: U.concat(around(["F R U R' U' F'", "F U R U' R' F'", "R U R' U R U2 R'", "R U2 R' U' R U' R'", "R U R' U R U' R' U R U2 R'", "R U2 R2 U' R2 U' R2 U2 R", "R U R' U' R' F R F'", "F R U R' U' R U R' U' F'"])),
+    pll: U.concat(around(["R U' R U R U R U' R' U' R2", "R2 U R U R' U' R' U' R' U R'", "R U R' U' R' F R2 U' R' U' R U R' F'", "R' F R' B2 R F' R' B2 R2", "R2 B2 R F R' B2 R F' R", "R U R' F' R U R' U' R' F R2 U' R'"])),
+  };
+}
+function layered(c) {
+  const stages = [], { d, mv, key } = crossTable(), L = lblMacros();
+  // 底十字
+  let e = [4, 5, 6, 7].map(k => { const i = c.ep.indexOf(k); return i * 2 + c.eo[i]; }), ms = [];
+  while (d[key(e)] > 0) { const m = mv.findIndex(m => d[key(e.map(x => m[x]))] === d[key(e)] - 1); ms.push(MN[m]); e = e.map(x => mv[m][x]); c = mul(c, MC[m]); }
+  stages.push(['cross', ms]); ms = [];
+  // 前两层：槽 k 对应角 [DFR,DRB,DBL,DLF]、棱 [FR,BR,BL,FL]
+  const sc = [4, 7, 6, 5], se = [8, 11, 10, 9]; let open = [0, 1, 2, 3];
+  while (open.length) {
+    let best = null; const macros = L.U.concat(open.flatMap(k => L.slot[k]));
+    for (const k of open) {
+      const ks = s => { const a = s.cp.indexOf(sc[k]), b = s.ep.indexOf(se[k]); return a * 3 + s.co[a] + 24 * (b * 2 + s.eo[b]); };
+      const goal = ks(ID3), r = dijkstra(c, ks, s => ks(s) === goal, macros);
+      if (!best || r.moves.length < best.moves.length) best = { ...r, k };
+    }
+    c = best.state; ms.push(...best.moves); open = open.filter(k => k !== best.k);
+  }
+  stages.push(['f2l', ms]);
+  let r = dijkstra(c, s => s.co.slice(0, 4).join('') + s.eo.slice(0, 4).join(''), s => !(s.co.some(x => x) || s.eo.some(x => x)), L.oll);
+  stages.push(['oll', r.moves]); c = r.state;
+  r = dijkstra(c, s => s.cp.slice(0, 4).join('') + s.ep.slice(0, 4).join(''), s => s.cp.every((x, i) => x === i) && s.ep.every((x, i) => x === i), L.pll);
+  stages.push(['pll', r.moves]);
+  return stages;
+}
+
+// ===== 高阶：降阶法 =====
+const now = () => Date.now();
+const cenCache = new Map();
+function centerGeo(cube) {
+  if (cenCache.has(cube.N)) return cenCache.get(cube.N);
+  const { N, M, NN, total, pos, idxOf, track } = cube, n = N - 2;
+  const gmap = ROTS.map(g => { // 整体旋转对贴纸编号的映射
+    const r = new Int32Array(total);
+    for (let s = 0; s < total; s++) r[s] = idxOf(rotFace(g, s / NN | 0), rotVec(g, pos[s].map(v => 2 * v - M)).map(v => (v + M) / 2));
+    return r;
+  });
+  const X = (c, t) => ({ a: 0, lo: c, hi: c, t }), Uy = t => ({ a: 1, lo: M, hi: M, t });
+  const u = (x, z) => idxOf(0, [x, M, z]);
+  const uCell = new Int32Array(n * n); for (let x = 1; x <= n; x++) for (let z = 1; z <= n; z++) uCell[(x - 1) * n + z - 1] = u(x, z);
+  const src = [0, 1, 2, 3].map(t => { const r = new Int32Array(n * n); if (t) for (let i = 0; i < n * n; i++) r[i] = track(uCell[i], X((i / n | 0) + 1, 4 - t)); return r; });
+  // 三循环换子：[S1, U^k S2 U^-k]
+  const comm = [];
+  for (let t = 1; t < 4; t++) for (const k of [1, 3]) for (let j = 0; j < 4; j++) {
+    const tri = new Int32Array(n * n * 3).fill(-1);
+    for (let c = 1; c <= n; c++) for (let c2 = 1; c2 <= n; c2++) if (c !== c2) {
+      const seq = [X(c, t), Uy(k), X(c2, t), Uy(4 - k), X(c, 4 - t), Uy(k), X(c2, 4 - t), Uy(4 - k)];
+      const go = s => seq.reduce(track, s), pre = s => j ? track(s, Uy(4 - j)) : s;
+      const p0 = u(c, k === 1 ? c2 : M - c2), p1 = go(p0), p2 = go(p1), o = ((c - 1) * n + c2 - 1) * 3;
+      tri[o] = pre(p0); tri[o + 1] = pre(p1); tri[o + 2] = pre(p2);
+    }
+    comm.push({ t, k, j, tri });
+  }
+  const g3 = [ROTS[0], ROTS.find(g => g[0][1] === 1), ROTS.find(g => g[0][2] === 1)].map(g => ROTS.indexOf(g));
+  const res = { n, gmap, uCell, src, comm, g3, X, Uy };
+  cenCache.set(N, res); return res;
+}
+
+function solveCenters(cube, st0, tgt, noise, rnd, limit) {
+  // tgt[f] = f 面应有的颜色；贪心地挑「每步收益」最高的宏
+  const { N, M, turn } = cube, G = centerGeo(cube), { n, gmap, uCell, src, comm, g3 } = G, NN = cube.NN;
+  const st = st0.slice(), out = [], maxW = N > 14 ? 2 : N > 9 ? 3 : n;
+  let wrong = 0; for (let f = 0; f < 6; f++) for (let i = 0; i < n * n; i++) { const s = f * NN + ((i / n | 0) + 1) * N + i % n + 1; if (st[s] !== tgt[f]) wrong++; }
+  const gain = new Int8Array(n * n), u = new Uint8Array(n * n), sc = new Uint8Array(n * n), W = new Uint8Array(n * n), WR = new Uint8Array(n * n), col = new Int32Array(n);
+  const rotI = [0, 1, 2, 3].map(k => { const r = new Int32Array(n * n); for (let x = 0; x < n; x++) for (let z = 0; z < n; z++) { let a = x, b = z; for (let i = 0; i < k; i++) { const p = n - 1 - b; b = a; a = p; } r[x * n + z] = a * n + b; } return r; }); // 旋转 k 后 (x,z) 处来自哪里
+  const big = N > 6;
+  let tau = big ? n * n / 4 : Infinity, best;
+  const jit = () => noise ? 1 + noise * rnd() : 1;
+  const consider = (g, cost, make) => { if (g <= 0) return false; const r = g / cost * jit(); if (r > best.r) best = { r, g, make }; if (r >= tau) { apply(make(), g); return true; } return false; };
+  const apply = (ms, g) => { for (const m of ms) { turn(st, m); out.push(m); } wrong -= g; };
+  while (wrong > 0) {
+    if (out.length > limit) return null;
+    best = { r: 0 }; let applied = false;
+    // 单步半转
+    for (const gi of g3) for (let again = true; again;) {
+      again = false; const gm = gmap[gi], g = ROTS[gi];
+      for (let c = 0; c < n; c++) {
+        let v = 0;
+        for (let z = 0; z < n; z++) for (const [a, b] of [[uCell[c * n + z], src[2][c * n + z]], [src[1][c * n + z], src[3][c * n + z]]]) {
+          const A = gm[a], B = gm[b], fa = tgt[A / NN | 0], fb = tgt[B / NN | 0], x = st[A], y = st[B];
+          v += (y === fa) + (x === fb) - (x === fa) - (y === fb);
+        }
+        col[c] = N % 2 && c === (n - 1) / 2 ? -9999 : v; // 不移动奇数阶的固定中心
+      }
+      let s = 0, lo = 0, B = 0, bl = 0, bh = 0;
+      for (let c = 0; c < n; c++) { if (s <= 0) { s = 0; lo = c; } s += col[c]; if (s > B) { B = s; bl = lo; bh = c; } }
+      if (consider(B, 1, () => [rotMove(g, { a: 0, lo: bl + 1, hi: bh + 1, t: 2 }, N)])) { again = applied = true; if (!wrong) return out; }
+    }
+    for (let gi = 0; gi < 24; gi++) {
+      const gm = gmap[gi], g = ROTS[gi], cu = tgt[rotFace(g, 0)];
+      // 三步宏：S U^k S'
+      for (let t = 1; t < 4; t++) {
+        const cs = tgt[rotFace(g, [0, 5, 3, 2][t])];
+        for (let j = 0; j < 4; j++) {
+          for (let i = 0; i < n * n; i++) { u[i] = st[gm[uCell[rotI[j][i]]]]; sc[i] = st[gm[src[t][i]]]; }
+          let done = false;
+          for (let lo = 0; lo < n && !done; lo++) {
+            W.set(u);
+            for (let hi = lo; hi < n && hi - lo < maxW && !done; hi++) {
+              for (let z = 0; z < n; z++) W[hi * n + z] = sc[hi * n + z];
+              for (let k = 1; k < 4 && !done; k++) {
+                const R = rotI[k]; let v = 0;
+                for (let x = 0, i = 0; x < n; x++) {
+                  if (x < lo || x > hi) for (let z = 0; z < n; z++, i++) v += (W[R[i]] === cu) - (u[i] === cu);
+                  else for (let z = 0; z < n; z++, i++) v += (W[R[i]] === cs) - (sc[i] === cs);
+                }
+                if (v > 0 && consider(v, j ? 4 : 3, () => { const q = (j ? [G.Uy(j)] : []); const S = { a: 0, lo: lo + 1, hi: hi + 1, t }; q.push(S, G.Uy(k), inv(S)); return q.map(m => rotMove(g, m, N)); })) { applied = done = true; if (!wrong) return out; }
+              }
+            }
+          }
+        }
+      }
+      // 换子块
+      for (const cm of comm) for (let again = true; again;) {
+        again = false; let any = 0; const tri = cm.tri;
+        for (let i = 0, o = 0; i < n * n; i++, o += 3) {
+          if (tri[o] < 0) { gain[i] = -99; continue; }
+          const a = gm[tri[o]], b = gm[tri[o + 1]], c = gm[tri[o + 2]], x = st[a], y = st[b], z = st[c];
+          const fa = tgt[a / NN | 0], fb = tgt[b / NN | 0], fc = tgt[c / NN | 0];
+          const v = gain[i] = (x === fb) + (y === fc) + (z === fa) - (x === fa) - (y === fb) - (z === fc); if (v > 0) any += v;
+        }
+        if (!any || (big && any / 8 < tau && any / 7 <= best.r)) continue;
+        let B = 0, R = null;
+        for (let l = 0; l < n; l++) {
+          col.fill(0);
+          for (let h = l; h < n; h++) {
+            let s = 0, lo = 0;
+            for (let c = 0; c < n; c++) { col[c] += gain[h * n + c]; if (s <= 0) { s = 0; lo = c; } s += col[c]; if (s > B) { B = s; R = [l + 1, h + 1, lo + 1, c + 1]; } }
+          }
+        }
+        if (B && consider(B, cm.j ? 8 : 7, () => {
+          const S1 = { a: 0, lo: R[0], hi: R[1], t: cm.t }, S2 = { a: 0, lo: R[2], hi: R[3], t: cm.t }, K = G.Uy(cm.k), K1 = G.Uy(4 - cm.k);
+          return (cm.j ? [G.Uy(cm.j)] : []).concat([S1, K, S2, K1, inv(S1), K, inv(S2)]).map(m => rotMove(g, m, N));
+        })) { applied = true; again = big; if (!wrong) return out; }
+      }
+    }
+    if (applied) continue;
+    if (!best.r) throw new SolveError('中心块无法继续，请检查中心颜色。');
+    if (big) tau = best.r * (N > 10 ? .8 : .9); else apply(best.make(), best.g);
+  }
+  return out;
+}
+
+// ---------- 棱块配对 ----------
+let ES = null;
+function edgeSetups() {
+  if (ES) return ES;
+  const a0 = DIRI[4 * 6 + 2], b0 = DIRI[2 * 6 + 1]; // (L,F) 与 (F,R)
+  const q2 = "R U R'".split(' ').map(n => outerDirPerm.find(m => m.name === n).perm), c0 = DIR.findIndex((_, p) => q2.reduce((x, m) => m[x], p) === b0);
+  const inverse = outerDirPerm.map(m => { const r = []; m.perm.forEach((q, p) => r[q] = p); return r; });
+  const d3 = new Int8Array(13824).fill(-1), v3 = new Int8Array(13824), d2 = new Int8Array(576).fill(-1), v2 = new Int8Array(576);
+  let q = [(a0 * 24 + b0) * 24 + c0]; d3[q[0]] = 0;
+  const list = [];
+  for (let k = 1; q.length; k++) { const n = []; for (const s of q) { list.push(s); const a = s / 576 | 0, b = (s / 24 | 0) % 24, c = s % 24; inverse.forEach((m, i) => { const t = (m[a] * 24 + m[b]) * 24 + m[c]; if (d3[t] < 0) { d3[t] = k; v3[t] = i; n.push(t); } }); } q = n; }
+  q = [a0 * 24 + b0]; d2[q[0]] = 0; const pairs = [];
+  for (let k = 1; q.length; k++) { const n = []; for (const s of q) { pairs.push(s); const a = s / 24 | 0, b = s % 24; inverse.forEach((m, i) => { const t = m[a] * 24 + m[b]; if (d2[t] < 0) { d2[t] = k; v2[t] = i; n.push(t); } }); } q = n; }
+  return ES = { a0, b0, c0, d3, v3, d2, v2, list: Int32Array.from(list), pairs: Int32Array.from(pairs) };
+}
+function readEdges(cube, st, inv) { // Lab[p*N+j] = 有向颜色编号
+  const E = edgeIdx(cube), N = cube.N, L = new Int16Array(24 * N);
+  for (let p = 0; p < 24; p++) for (let j = 1; j < N - 1; j++) { const [a, b] = E[p][j], v = DIRI[inv[st[a]] * 6 + inv[st[b]]]; L[p * N + j] = v === undefined ? -1 : v; }
+  return L;
+}
+function pairEdges(cube, st0, inv6, noise, rnd, limit) {
+  const { N, M, turn } = cube, S = edgeSetups(), st = st0.slice(), out = [], odd = N % 2, mid = M / 2, J = N / 2 - 1, K = N / 2, WT = 1.5;
+  const free = []; for (let j = 1; j < M; j++) if (odd ? j !== mid : j !== J && j !== K) free.push(j);
+  const depths = free.filter(j => j < M - j);
+  const m8 = new Uint8Array(24 * 24 * N), ref = new Int16Array(24);
+  const inA = new Uint8Array(N);
+  const runs = () => { let r = 0; for (let j = 1; j < M; j++) if (inA[j] && !inA[j - 1]) r++; return r; };
+  for (; ;) {
+    const L = readEdges(cube, st, inv6);
+    let score = 0; const full = 12 * (free.length + (odd ? 0 : WT));
+    for (let p = 0; p < 24; p++) ref[p] = odd ? L[p * N + mid] : L[p * N + J] === L[p * N + K] ? L[p * N + J] : -1;
+    for (let p = 0; p < 24; p++) if (ref[p] >= 0) { if (!odd) score += WT / 2; for (const j of free) score += (L[p * N + j] === ref[p]) / 2; }
+    if (score >= full - 1e-6) return out;
+    if (out.length > limit) return null;
+    const ok = (p, j, r) => r >= 0 && L[p * N + j] === r ? 1 : 0;
+    const base = new Float64Array(24); for (let p = 0; p < 24; p++) base[p] = ref[p] < 0 ? 0 : (odd ? 0 : WT) + free.reduce((s, j) => s + ok(p, j, ref[p]), 0);
+    let best = { r: 0 };
+    const keep = (g, cost, type, key) => { const r = g / cost * (noise ? 1 + noise * rnd() : 1); if (g > 1e-6 && r > best.r) best = { r, type, key, A: inA.slice() }; };
+    // 三棱轮换：S(A) · R U R' · S(A)'
+    for (const s of S.list) {
+      const a = s / 576 | 0, b = (s / 24 | 0) % 24, c = s % 24, old = base[a] + base[b] + base[c];
+      if (old >= 3 * (free.length + (odd ? 0 : WT))) continue;
+      for (let o = 0; o < (odd ? 1 : 3); o++) {
+        inA.fill(0); let ra = ref[a], rb = ref[b], rc = ref[c], v = 0;
+        if (o) {
+          const x = o === 1 ? J : K, y = o === 1 ? K : J; inA[x] = 1;
+          const f = (p, q) => L[p * N + x] === L[q * N + y] ? L[p * N + x] : -1;
+          ra = f(c, a); rb = f(a, b); rc = f(b, c);
+        }
+        if (!odd) v = WT * ((ra >= 0) + (rb >= 0) + (rc >= 0));
+        for (const j of free) {
+          const x = ok(a, j, ra) + ok(b, j, rb) + ok(c, j, rc), y = ok(c, j, ra) + ok(a, j, rb) + ok(b, j, rc);
+          const pick = y > x || (y === x && inA[j - 1]); inA[j] = pick; v += pick ? y : x;
+        }
+        if (v > old) keep(v - old, 3 + 2 * runs() + S.d3[s], 3, s);
+      }
+    }
+    // 两棱互换：S(A) · 翻棱公式 · S(A)'
+    for (const s of S.pairs) {
+      const a = s / 24 | 0, b = s % 24, ar = REV[a], br = REV[b], old = base[a] + base[b];
+      if (old >= 2 * (free.length + (odd ? 0 : WT))) continue;
+      const at = (p, j) => L[p * N + j];
+      for (let o = 0; o < (odd ? 1 : 3); o++) {
+        inA.fill(0); let ra = ref[a], rb = ref[br], v = 0;
+        if (o) {
+          const x = o === 1 ? J : K, y = o === 1 ? K : J; inA[x] = 1;
+          ra = at(br, x) === at(a, y) ? at(a, y) : -1; rb = at(b, x) === at(ar, y) ? at(b, x) : -1;
+        }
+        if (!odd) v = WT * ((ra >= 0) + (rb >= 0));
+        for (const j of depths) {
+          const m = M - j;
+          const v0 = ok(a, j, ra) + ok(a, m, ra) + ok(br, j, rb) + ok(br, m, rb);
+          const v1 = ok(br, j, ra) + ok(a, m, ra) + ok(b, j, rb) + ok(ar, m, rb);
+          const v2 = ok(a, j, ra) + ok(br, m, ra) + ok(ar, j, rb) + ok(b, m, rb);
+          const v3 = ok(ar, j, ra) + ok(ar, m, ra) + ok(b, j, rb) + ok(b, m, rb);
+          const pj = inA[j - 1], pm = inA[m + 1] || 0, prev = pj + 2 * pm, vs = [v0, v1, v2, v3], mx = Math.max(...vs);
+          const pick = vs[prev] === mx ? prev : vs.indexOf(mx);
+          inA[j] = pick & 1; inA[m] = pick >> 1; v += mx;
+        }
+        if (v > old) keep(v - old, 7 + 2 * runs() + S.d2[s], 2, s);
+      }
+    }
+    if (!best.r) throw new SolveError('棱块无法继续配对，请检查棱块颜色。');
+    const ms = []; let k = best.key;
+    if (best.type === 3) while (S.d3[k] > 0) { const m = outerDirPerm[S.v3[k]]; ms.push(outer(m.name, N)); k = (m.perm[k / 576 | 0] * 24 + m.perm[(k / 24 | 0) % 24]) * 24 + m.perm[k % 24]; }
+    else while (S.d2[k] > 0) { const m = outerDirPerm[S.v2[k]]; ms.push(outer(m.name, N)); k = m.perm[k / 24 | 0] * 24 + m.perm[k % 24]; }
+    const sl = []; for (let j = 1; j < M;) { if (!best.A[j]) { j++; continue; } let e = j; while (best.A[e + 1]) e++; sl.push({ a: 1, lo: j, hi: e, t: 1 }); j = e + 1; }
+    ms.push(...sl, ...alg(best.type === 3 ? "R U R'" : "R U R' F R' F' R", N), ...sl.map(inv));
+    for (const m of ms) { turn(st, m); out.push(m); }
+  }
+}
+
+// ---------- 状态检查 ----------
+function validate(N, st) {
+  const cube = makeCube(N), { M, NN, idxOf } = cube, CN = ['白', '红', '绿', '黄', '橙', '蓝'];
+  const cnt = Array(6).fill(0); for (const c of st) cnt[c]++;
+  const bad = cnt.findIndex(c => c !== NN);
+  if (bad >= 0) throw new SolveError(`每种颜色应有 ${NN} 块，目前 ` + cnt.map((c, i) => c === NN ? '' : `${CN[i]}色 ${c} 块`).filter(Boolean).join('、') + '。');
+  if (N % 2) { const c = [0, 1, 2, 3, 4, 5].map(f => st[f * NN + (NN - 1) / 2]); if (new Set(c).size < 6) throw new SolveError('六个面的正中心必须是六种不同的颜色。'); }
+  const n2 = Math.floor((N - 1) / 2);
+  for (let r = 1; r <= n2; r++) for (let c = 1; c < M; c++) { // 每个中心轨道每色 4 块
+    if (r === c && c * 2 === M) continue;
+    if (N % 2 && r * 2 === M && c >= r) continue;
+    if (c > M - r || c < r) continue;
+    const k = Array(6).fill(0);
+    for (let f = 0; f < 6; f++) { let a = r, b = c; for (let i = 0; i < 4; i++) { k[st[f * NN + a * N + b]]++; const q = b; b = M - a; a = q; } }
+    if (k.some(x => x !== 4)) throw new SolveError(`中心块第 ${r + 1} 行第 ${c + 1} 列这一组（六个面旋转对应的 24 块）里，每种颜色应恰好 4 块，请检查录入。`);
+  }
+}
+const SCHEMES = ROTS.map(g => [0, 1, 2, 3, 4, 5].map(f => rotFace(g, f))); // 标准配色的 24 种朝向：面 -> 颜色
+const facelets3 = (cube, st, inv6) => { const { N, NN } = cube, k = [0, N % 2 ? (N - 1) / 2 : 1, N - 1], r = []; for (let f = 0; f < 6; f++) for (const a of k) for (const b of k) r.push(inv6[st[f * NN + a * N + b]]); if (N % 2) for (let f = 0; f < 6; f++) r[f * 9 + 4] = f; return r; };
+const invert = t => { const r = []; t.forEach((c, f) => r[c] = f); return r; };
+
+// ===== 总入口 =====
+function solveCube(N, st0, opt = {}) {
+  const cube = makeCube(N), { NN, M, turn } = cube, rnd = opt.rnd || Math.random, say = opt.progress || (() => { });
+  const st = Uint8Array.from(st0), stages = [];
+  validate(N, st);
+  if (cube.isSolved(st)) return { stages, moves: [] };
+  const push = (id, ms) => { ms = simplify(ms, N); if (!ms.length) return; for (const m of ms) turn(st, m); stages.push({ id, moves: ms }); };
+  let schemes = N % 2 ? [[0, 1, 2, 3, 4, 5].map(f => st[f * NN + (NN - 1) / 2])] : SCHEMES;
+  const std = SCHEMES.some(s => s.every((c, f) => c === schemes[0][f])), T = opt.time || 1;
+  { // 角块先行检查（奇数阶可用任意配色；偶数阶按标准配色）
+    const i6 = invert(schemes[0]), f3 = facelets3(cube, st, i6);
+    try {
+      const f = f3.slice(); if (N % 2 === 0) { const s = makeCube(3).solved(); eF.flat().forEach(i => f[i] = s[i]); }
+      const c = toCubies(f); checkCubies(c);
+      if (N % 2) checkParity(c);
+    } catch (e) { if (e instanceof SolveError && !std) e.message += '（当前六面中心的排列也不是标准配色。）'; throw e; }
+  }
+  if (N > 3) {
+    // 0. 奇偶预处理：某一深度的翼棱置换为奇，则先转 1 次该深度的内层
+    const i6 = invert(schemes[0]), L = readEdges(cube, st, i6), odd = [];
+    for (let d = 1; d < M / 2; d++) {
+      const p = Array.from({ length: 24 }, (_, q) => L[q * N + d]);
+      if (p.some(x => x < 0)) throw new SolveError(`第 ${d + 1} 层的棱块有不存在的颜色组合（同色或对面色），请检查。`);
+      if (new Set(p).size < 24) throw new SolveError(`第 ${d + 1} 层的棱块有重复，请检查棱的颜色。`);
+      if (permSign(p) < 0) odd.push(d);
+    }
+    if (N % 2) { const p = Array.from({ length: 24 }, (_, q) => L[q * N + M / 2]); if (p.some(x => x < 0) || new Set(p).size < 24) throw new SolveError('正中间的棱块有错误或重复，请检查。'); }
+    const count = (s, sch) => { let v = 0; for (let f = 0; f < 6; f++) for (let r = 1; r < M; r++) for (let c = 1; c < M; c++) v += s[f * NN + r * N + c] === sch[f]; return v; };
+    const pre = [], tmp = st.slice();
+    for (let i = 0; i < odd.length;) {
+      let e = i; while (odd[e + 1] === odd[e] + 1) e++;
+      let best = null;
+      for (let a = 0; a < 3; a++) for (const side of [0, 1]) for (const t of [1, 3]) {
+        const m = side ? { a, lo: odd[i], hi: odd[e], t } : { a, lo: M - odd[e], hi: M - odd[i], t }, s = turn(tmp.slice(), m), v = Math.max(...schemes.map(q => count(s, q)));
+        if (!best || v > best.v) best = { v, m };
+      }
+      pre.push(best.m); turn(tmp, best.m); i = e + 1;
+    }
+    push('parity', pre);
+    // 1. 中心
+    say('center');
+    if (N % 2 === 0) schemes = schemes.map(s => [count(st, s), s]).sort((a, b) => b[0] - a[0]).slice(0, 4).map(x => x[1]);
+    let best = null, t0 = now();
+    for (let i = 0; !i || now() - t0 < 700 * T; i++) {
+      const sch = schemes[i % schemes.length], r = solveCenters(cube, st, sch, i < schemes.length ? 0 : .5, rnd, best ? best.len + 8 : 1e9);
+      if (!r) continue; const ms = simplify(r, N); if (!best || ms.length < best.len) best = { len: ms.length, ms, sch };
+    }
+    push('center', best.ms); schemes = [best.sch];
+  }
+  const inv6 = invert(schemes[0]);
+  if (N > 3) {
+    // 2. 棱
+    say('edge');
+    const PLL = (() => { const h = N / 2, r = { a: 0, lo: h, hi: N - 2, t: 2 }, u = { a: 1, lo: h, hi: M, t: 2 }; return [r, outer('U2', N), r, u, r, u]; })();
+    let best = null, t0 = now();
+    for (let i = 0; !i || now() - t0 < 900 * T; i++) {
+      const r = pairEdges(cube, st, inv6, i ? .5 : 0, rnd, best ? best.len + 8 : 1e9); if (!r) continue;
+      const ms = simplify(r, N), s = st.slice(); for (const m of ms) turn(s, m);
+      const c = toCubies(facelets3(cube, s, inv6)), par = permSign(c.cp) !== permSign(c.ep), len = ms.length + (par ? 6 : 0);
+      if (!best || len < best.len) best = { len, ms, par };
+    }
+    push('edge', best.ms);
+    if (best.par) push('pll2', PLL);
+  }
+  // 3. 三阶
+  say('three');
+  const c = toCubies(facelets3(cube, st, inv6)); checkCubies(c);
+  checkParity(c);
+  const res = opt.method === 'layer' ? layered(c) : (([a, b]) => [['phase1', a], ['phase2', b]])(kociemba(c, 500 * T));
+  for (const [id, names] of res) push(id, names.map(n => outer(n, N)));
+  if (!cube.isSolved(st)) throw new Error('内部校验未通过');
+  return { stages, moves: stages.flatMap(s => s.moves) };
+}
+
+</script>
+<script>
+{
+const $ = i => document.getElementById(i), HEX = ['#f8f6f0', '#d8232a', '#12a150', '#ffd500', '#ff7a00', '#1554c7', '#8b8087'];
+const CNAME = ['白', '红', '绿', '黄', '橙', '蓝'], FNAME = ['上', '右', '前', '下', '左', '后'], RATE = [.5, 1, 2, 4, 8, 20, 60, 200, 1000];
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+const INFO = {
+  parity: ['奇偶预处理', 3, '棱块排列为奇排列，先转动内层校正，后面就不会剩下一条翻不过来的棱。'],
+  center: ['合并中心', 5, '把每个面内部的小块凑成同一种颜色，之后每个面的中心当成一整块。'],
+  edge: ['合并棱块', 4, '把同一条棱上的小块配成一整条。做完后只转外层，它就是一个三阶魔方。'],
+  pll2: ['对棱互换', 3, '偶数阶才会出现的情况：两条棱需要对调，用一段固定公式处理。'],
+  phase1: ['三阶第一段：调正朝向', 1, '让所有角块、棱块朝向正确，并让中间层的四条棱回到中间层。'],
+  phase2: ['三阶第二段：全部归位', 2, '上下面任意转，其余面只转 180°，把所有块送回原位。'],
+  cross: ['底层十字', 1, '先拼好底面四条棱。'],
+  f2l: ['前两层', 2, '角块和棱块成对放入四个槽位，完成下面两层。'],
+  oll: ['顶面同色', 3, '用公式让顶面全部翻成一种颜色。'],
+  pll: ['顶层归位', 5, '交换顶层各块的位置，完成还原。'],
+};
+let N = 5, cube, cur, base, moves = [], stages = [], idx = 0, method = 'fast', hist = [], editing = false, brush = 0, playing = false, anim = null, acc = 0, dirty = true, busy = 0, worker = null;
+
+// ---------- 状态 ----------
+function setN(n) { N = n; cube = makeCube(N); cur = cube.solved(); hist = []; $('n').value = N; clearSol(); save(); }
+function clearSol() { stopWorker(); finish(); base = cur.slice(); moves = []; stages = []; idx = 0; playing = false; renderSol(); }
+function remember() { finish(); hist.push(cur.slice()); if (hist.length > 100) hist.shift(); }
+function finish() { if (!anim) return; const a = anim; anim = null; cube.turn(cur, a.m); a.done && a.done(); dirty = true; }
+function start(m, dur, done) { finish(); if (calm.matches || dur < 20) { cube.turn(cur, m); done && done(); dirty = true; return; } anim = { m, t0: performance.now(), dur, done }; dirty = true; }
+const stepDur = () => Math.min(400, 900 / RATE[$('speed').value]);
+function next(d) { if (idx >= moves.length) return; finish(); start(moves[idx], d ?? stepDur(), null); idx++; tick(); }
+function prev() { finish(); if (!idx) return; idx--; start(inv(moves[idx]), stepDur()); tick(); }
+function seek(k) {
+  finish(); k = Math.max(0, Math.min(moves.length, k));
+  if (k < idx && k < idx - k) { cur = base.slice(); idx = 0; }
+  while (idx < k) cube.turn(cur, moves[idx++]);
+  while (idx > k) cube.turn(cur, inv(moves[--idx]));
+  dirty = true; tick();
+}
+function setPlay(p) { if (p && idx >= moves.length) seek(0); playing = p && moves.length > 0; acc = 0; tick(); }
+function manual(m) { if (busy) stopWorker(); remember(); const keep = m; start(keep, 220, null); const a = anim; anim = null; const now = cur; if (a) { const s = cur.slice(); cube.turn(s, m); base = s; moves = []; stages = []; idx = 0; playing = false; cur = now; anim = a; renderSol(); } else clearSol(); msg(''); }
+
+// ---------- 求解 ----------
+function msg(t, bad) { $('msg').textContent = t; $('msg').className = bad ? 'bad' : ''; }
+function stopWorker() { if (worker) worker.terminate(); worker = null; clearInterval(busy); busy = 0; $('solve').textContent = '求解'; }
+function solve(auto) {
+  if (busy) { stopWorker(); msg('已停止。'); return; }
+  finish(); playing = false;
+  const left = cur.reduce((a, c) => a + (c > 5), 0);
+  if (left) return msg(`还有 ${left} 块没有上色。`, true);
+  if (cube.isSolved(cur)) { clearSol(); return msg('魔方已经是还原状态，先打乱或录入颜色。'); }
+  base = cur.slice(); moves = []; stages = []; idx = 0; renderSol();
+  const t0 = Date.now(), PH = { center: '正在合并中心', edge: '正在合并棱块', three: '正在解三阶' }; let ph = '正在分析';
+  const show = () => msg(`${ph}，已用 ${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
+  const done = d => {
+    if (d.phase) { ph = PH[d.phase]; return show(); }
+    stopWorker();
+    if (d.error) return msg(d.error, true);
+    moves = d.moves; stages = d.stages.map(s => ({ id: s.id, n: s.moves.length }));
+    msg(`共 ${moves.length} 步，计算用时 ${((Date.now() - t0) / 1000).toFixed(1)} 秒，已验证能够还原。`);
+    if (editing) setEdit(false);
+    renderSol();
+  };
+  busy = setInterval(show, 100); $('solve').textContent = '停止计算'; show();
+  const run = `onmessage=e=>{const{N,st,method}=e.data;try{const r=solveCube(N,st,{method,progress:phase=>postMessage({phase})});postMessage(r)}catch(x){postMessage({error:x instanceof SolveError?x.message:'求解出错：'+x.message})}}`;
+  const sync = () => setTimeout(() => { let r; try { r = solveCube(N, cur, { method }); } catch (x) { r = { error: x.message }; } done(r); }, 60);
+  try {
+    const url = URL.createObjectURL(new Blob([$('core').textContent + '\n' + run], { type: 'text/javascript' }));
+    worker = new Worker(url); worker.onmessage = e => done(e.data);
+    worker.onerror = e => { e.preventDefault(); if (worker) { worker.terminate(); worker = null; sync(); } };
+    worker.postMessage({ N, st: cur, method });
+  } catch (e) { sync(); }
+}
+
+// ---------- 3D 绘制（画家算法：按转动层把魔方切成三片） ----------
+const cv = $('view'), cx = cv.getContext('2d'); let W = 0, H = 0, yaw = -.62, pitch = .5, scale = 1, oy = 0; const D = 8;
+const viewM = () => { const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(pitch), d = Math.sin(pitch); return [[a, 0, b], [d * b, c, -d * a], [-c * b, d, c * a]]; };
+let VM = viewM();
+const RGB = HEX.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+const spinV = (p, a, c, s) => a === 0 ? [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c] : a === 1 ? [p[2] * s + p[0] * c, p[1], p[2] * c - p[0] * s] : [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const proj = p => { const k = scale / (D - dot(VM[2], p)); return [W / 2 + dot(VM[0], p) * k, oy - dot(VM[1], p) * k]; };
+function poly(q, r) {
+  cx.beginPath();
+  if (!r) { cx.moveTo(...q[0]); cx.lineTo(...q[1]); cx.lineTo(...q[2]); cx.lineTo(...q[3]); }
+  else for (let i = 0; i < 4; i++) { const p = q[i], a = q[(i + 3) % 4], b = q[(i + 1) % 4], L = (u, v) => [u[0] + (v[0] - u[0]) * r, u[1] + (v[1] - u[1]) * r]; const s = L(p, a), e = L(p, b); i ? cx.lineTo(...s) : cx.moveTo(...s); cx.quadraticCurveTo(p[0], p[1], e[0], e[1]); }
+  cx.closePath(); cx.fill();
+}
+function part(axis, lo, hi, ang) {
+  if (lo > hi) return;
+  const c = Math.cos(ang), s = Math.sin(ang), h = 2 / N, B = [[-1, 1], [-1, 1], [-1, 1]]; B[axis] = [-1 + lo * h, -1 + (hi + 1) * h];
+  const cam = spinV(VM[2].map(v => v * D), axis, c, -s), P = p => proj(spinV(p, axis, c, s));
+  const LIGHT = [-.25, .8, .55], gap = N < 8 ? .06 : N < 16 ? .07 : .08, rr = N <= 10 ? .17 : 0;
+  for (let f = 0; f < 6; f++) {
+    const n = NORM[f], a = n.findIndex(x => x), side = n[a] > 0 ? 1 : 0, w = B[a][side];
+    if ((cam[a] - w) * n[a] <= 1e-6) continue;
+    const u = (a + 1) % 3, v = (a + 2) % 3, pt = (x, y) => { const p = [0, 0, 0]; p[a] = w; p[u] = x; p[v] = y; return P(p); };
+    cx.fillStyle = '#17121a'; poly([pt(B[u][0], B[v][0]), pt(B[u][1], B[v][0]), pt(B[u][1], B[v][1]), pt(B[u][0], B[v][1])], 0);
+    if (Math.abs(Math.abs(w) - 1) > 1e-6) continue;
+    const wn = spinV(n, axis, c, s), vn = [dot(VM[0], wn), dot(VM[1], wn), dot(VM[2], wn)], sh = .86 + .16 * Math.max(0, dot(vn, LIGHT));
+    const fill = RGB.map(k => `rgb(${k.map(x => Math.min(255, x * sh) | 0)})`);
+    const r0 = q => axis === q ? [lo, hi] : [0, N - 1], [u0, u1] = r0(u), [v0, v1] = r0(v), p = [0, 0, 0]; p[a] = side ? N - 1 : 0;
+    for (let i = u0; i <= u1; i++) for (let j = v0; j <= v1; j++) {
+      p[u] = i; p[v] = j; cx.fillStyle = fill[cur[cube.idxOf(f, p)]];
+      const x0 = -1 + (i + gap) * h, x1 = -1 + (i + 1 - gap) * h, y0 = -1 + (j + gap) * h, y1 = -1 + (j + 1 - gap) * h;
+      poly([pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1)], rr);
+    }
+  }
+}
+function draw(t) {
+  VM = viewM(); cx.clearRect(0, 0, W, H);
+  cx.fillStyle = 'rgba(30,5,15,.22)'; cx.beginPath(); cx.ellipse(W / 2, oy + scale * .213, scale * .2, scale * .036, 0, 0, 7); cx.fill();
+  if (!anim) return part(0, 0, N - 1, 0);
+  const { a, lo, hi } = anim.m, k = Math.min(1, (t - anim.t0) / anim.dur), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) ** 2, q = anim.m.t === 3 ? -1 : anim.m.t, ang = Math.max(0, e) * q * Math.PI / 2;
+  const h = 2 / N, c = VM[2][a] * D, L = () => part(a, 0, lo - 1, 0), R = () => part(a, hi + 1, N - 1, 0), Mid = () => part(a, lo, hi, ang);
+  if (c > -1 + (hi + 1) * h) { L(); Mid(); R(); } else if (c < -1 + lo * h) { R(); Mid(); L(); } else { L(); R(); Mid(); }
+}
+let lastT = 0;
+function frame(t) {
+  const dt = Math.min(100, t - lastT); lastT = t;
+  if (anim && t - anim.t0 >= anim.dur) finish();
+  if (playing && !anim) {
+    const r = RATE[$('speed').value];
+    if (idx >= moves.length) setPlay(false);
+    else if (r <= 8 && !calm.matches) next(850 / r);
+    else { acc += dt * r / 1000; const k = Math.min(acc | 0, moves.length - idx); if (k) { acc -= k; seek(idx + k); } }
+  }
+  if (anim || dirty) { dirty = false; draw(t); if (!anim) drawNet(); }
+  requestAnimationFrame(frame);
+}
+
+// ---------- 展开图 ----------
+const nc = $('net'), nx = nc.getContext('2d'), NP = [[1, 0], [2, 1], [1, 1], [1, 2], [0, 1], [3, 1]]; let nw = 0, dpr = 1;
+const cell = () => (nw - 9) / (4 * N);
+function drawNet() {
+  if (!nw) return; const s = cell(), g = N > 12 ? .4 : 1; nx.setTransform(dpr, 0, 0, dpr, 0, 0); nx.clearRect(0, 0, nw, nw);
+  for (let f = 0; f < 6; f++) { const x = NP[f][0] * (N * s + 3), y = NP[f][1] * (N * s + 3); nx.fillStyle = '#17121a'; nx.fillRect(x, y, N * s, N * s); for (let i = 0; i < N * N; i++) { nx.fillStyle = HEX[cur[f * N * N + i]]; nx.fillRect(x + i % N * s + g / 2, y + (i / N | 0) * s + g / 2, s - g, s - g); } }
+}
+function netHit(e) { const r = nc.getBoundingClientRect(), s = cell(), b = N * s + 3, x = e.clientX - r.left, y = e.clientY - r.top; for (let f = 0; f < 6; f++) { const c = Math.floor((x - NP[f][0] * b) / s), q = Math.floor((y - NP[f][1] * b) / s); if (c >= 0 && c < N && q >= 0 && q < N) return f * N * N + q * N + c; } return -1; }
+function paint(s) { if (s < 0 || cur[s] === brush) return; cur[s] = brush; base = cur.slice(); dirty = true; palette(); }
+let painting = false;
+nc.onpointerdown = e => { if (!editing) return; const s = netHit(e); if (s < 0) return; nc.setPointerCapture(e.pointerId); painting = true; remember(); paint(s); buttons(); };
+nc.onpointermove = e => { if (painting) paint(netHit(e)); };
+nc.onpointerup = nc.onpointercancel = () => painting = false;
+function palette() {
+  const c = Array(7).fill(0); for (const x of cur) c[x]++;
+  if (!$('pal').children.length) $('pal').innerHTML = CNAME.map((n, i) => `<button id="c${i}" class="${[1, 2, 5].includes(i) ? 'w' : ''}" style="background:${HEX[i]}">${n}<br><span></span></button>`).join('');
+  CNAME.forEach((n, i) => { const b = $('c' + i); b.setAttribute('aria-pressed', brush === i); b.lastChild.textContent = `${c[i]}/${N * N}`; b.onclick = () => { brush = i; palette(); }; });
+}
+function setEdit(on) {
+  editing = on; $('edit').setAttribute('aria-pressed', on); $('edit').textContent = on ? '完成录入' : '录入颜色'; $('pal').hidden = $('blank').hidden = !on; $('nett').textContent = on ? '录入颜色' : '展开图';
+  $('nethint').textContent = on ? '选一种颜色，在展开图或 3D 魔方上点按或拖动上色。展开图中间一行依次是左、前、右、后。标准配色：白对黄，绿对蓝，红对橙；白上绿前时红在右。' : '';
+  if (on) { if (moves.length || busy) clearSol(); palette(); msg(''); }
+}
+
+// ---------- 指针：转视角 / 拖层 / 上色 ----------
+function pick(e) {
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left - W / 2, y = -(e.clientY - r.top - oy), T = v => [0, 1, 2].map(k => v[0] * VM[0][k] + v[1] * VM[1][k] + v[2] * VM[2][k]);
+  const o = T([0, 0, D]), d = T([x / scale, y / scale, -1]); let t0 = -1e9, t1 = 1e9, f = -1;
+  for (let a = 0; a < 3; a++) { let p = (-1 - o[a]) / d[a], q = (1 - o[a]) / d[a], g = [4, 3, 5][a]; if (p > q) { [p, q] = [q, p]; g = [1, 0, 2][a]; } if (p > t0) { t0 = p; f = g; } t1 = Math.min(t1, q); }
+  if (t0 > t1) return null;
+  const p = [0, 1, 2].map(k => o[k] + d[k] * t0), a = NORM[f].findIndex(v => v), l = p.map((v, k) => k === a ? (NORM[f][a] > 0 ? N - 1 : 0) : Math.max(0, Math.min(N - 1, Math.floor((v + 1) * N / 2))));
+  return { f, p, l, a, s: cube.idxOf(f, l) };
+}
+let drag = null;
+cv.onpointerdown = e => { if (drag) return; cv.setPointerCapture(e.pointerId); const h = pick(e); drag = { id: e.pointerId, x: e.clientX, y: e.clientY, h, paint: editing && h }; if (drag.paint) { remember(); paint(h.s); buttons(); } };
+cv.onpointermove = e => {
+  if (!drag) { cv.style.cursor = pick(e) ? (editing ? 'crosshair' : 'pointer') : 'grab'; return; }
+  if (e.pointerId !== drag.id) return;
+  if (drag.paint) { const h = pick(e); if (h) paint(h.s); return; }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (drag.h) {
+    if (Math.hypot(dx, dy) < 10 || drag.used) return; drag.used = true;
+    const { p, a, f, l } = drag.h; let best = null;
+    for (let k = 0; k < 3; k++) if (k !== a) { const q = p.slice(); q[k] += .05; const A = proj(p), B = proj(q), v = [B[0] - A[0], B[1] - A[1]], c = (v[0] * dx + v[1] * dy) / Math.hypot(...v); if (!best || Math.abs(c) > Math.abs(best.c)) best = { c, k }; }
+    const T = [0, 0, 0]; T[best.k] = Math.sign(best.c); const w = cross(NORM[f], T), x = w.findIndex(v => v);
+    manual({ a: x, lo: l[x], hi: l[x], t: w[x] > 0 ? 1 : 3 }); return;
+  }
+  yaw += dx * .009; pitch = Math.max(-1.45, Math.min(1.45, pitch + dy * .009)); drag.x = e.clientX; drag.y = e.clientY; dirty = true;
+};
+cv.onpointerup = cv.onpointercancel = () => drag = null;
+
+// ---------- 面板 ----------
+const stageStart = i => stages.slice(0, i).reduce((a, s) => a + s.n, 0);
+function describe(m) {
+  const near = N - 1 - m.hi <= m.lo, f = AXF[m.a][near ? 0 : 1], from = near ? N - m.hi : m.lo + 1, to = near ? N - m.lo : m.hi + 1, t = near ? 4 - m.t : m.t;
+  return `从${FNAME[f]}面数第 ${from === to ? from : from + ' 到 ' + to} 层，${t === 2 ? '转 180°' : (t === 1 ? '顺' : '逆') + '时针 90°'}`;
+}
+function buttons() { const e = !moves.length; for (const i of ['first', 'prev']) $(i).disabled = e || !idx; for (const i of ['next', 'last']) $(i).disabled = e || idx >= moves.length; $('play').disabled = e; $('play').textContent = playing ? '暂停' : '播放'; $('undo').disabled = !hist.length; }
+let pageKey = '';
+function tick() {
+  buttons(); const L = moves.length, m = moves[idx - 1];
+  $('now').firstChild.textContent = m ? moveName(m, N) : ''; $('now').lastChild.textContent = m ? describe(m) : L ? `共 ${L} 步，按播放开始` : '拖动色块转层，拖动空白处转视角';
+  $('knob').style.left = (L ? idx / L * 100 : 0) + '%'; $('knob').hidden = !L;
+  const tr = $('track'); tr.setAttribute('aria-valuemax', L); tr.setAttribute('aria-valuenow', idx); tr.setAttribute('aria-valuetext', `第 ${idx} 步，共 ${L} 步`);
+  if (!L) return;
+  let k = 0, s = 0; while (k < stages.length - 1 && idx > s + stages[k].n) s += stages[k++].n;
+  [...$('stages').children].forEach((li, i) => { li.firstChild.classList.toggle('on', i === k); li.querySelector('em').textContent = i < k ? `${stages[i].n} 步` : i === k ? `${idx - s} / ${stages[i].n} 步` : `${stages[i].n} 步`; });
+  const SZ = 40, pg = Math.floor(Math.max(0, idx - 1) / SZ), key = pg + '';
+  if (key !== pageKey) { pageKey = key; const a = pg * SZ, b = Math.min(L, a + SZ); $('page').textContent = `第 ${a + 1} 到 ${b} 步，共 ${L} 步`; $('moves').innerHTML = moves.slice(a, b).map((m, i) => `<button data-i="${a + i + 1}">${moveName(m, N)}</button>`).join(''); }
+  for (const b of $('moves').children) { const i = +b.dataset.i; b.className = i === idx ? 'cur' : i < idx ? 'past' : ''; }
+}
+function renderSol() {
+  pageKey = ''; $('solsec').hidden = !moves.length;
+  $('segs').innerHTML = stages.map(s => `<i style="flex:${s.n} 0 0;background:${HEX[INFO[s.id][1]]}"></i>`).join('');
+  $('stages').innerHTML = stages.map((s, i) => `<li><button data-i="${i}"><i style="background:${HEX[INFO[s.id][1]]}"></i><span>${INFO[s.id][0]}</span><em></em><small>${INFO[s.id][2]}</small></button></li>`).join('');
+  dirty = true; tick();
+}
+$('stages').onclick = e => { const b = e.target.closest('button'); if (b) { setPlay(false); seek(stageStart(+b.dataset.i)); } };
+$('moves').onclick = e => { const b = e.target.closest('button'); if (b) { setPlay(false); seek(+b.dataset.i); } };
+$('first').onclick = () => { setPlay(false); seek(0); }; $('last').onclick = () => { setPlay(false); seek(moves.length); };
+$('next').onclick = () => { setPlay(false); next(); }; $('prev').onclick = () => { setPlay(false); prev(); };
+$('play').onclick = () => setPlay(!playing);
+const speedText = () => { $('speedv').textContent = RATE[$('speed').value] + ' 步/秒'; }; $('speed').oninput = () => { speedText(); save(); };
+let sliding = false; const slide = e => { const r = $('track').getBoundingClientRect(); seek(Math.round((e.clientX - r.left) / r.width * moves.length)); };
+$('track').onpointerdown = e => { if (!moves.length) return; setPlay(false); sliding = true; $('track').setPointerCapture(e.pointerId); slide(e); };
+$('track').onpointermove = e => sliding && slide(e); $('track').onpointerup = $('track').onpointercancel = () => sliding = false;
+addEventListener('keydown', e => {
+  if (e.target.matches('input') || !moves.length || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === ' ' && !e.target.closest('button,summary')) { e.preventDefault(); setPlay(!playing); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); setPlay(false); next(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); setPlay(false); prev(); }
+});
+const pickN = v => { v = Math.max(3, Math.min(30, Math.round(+v) || 3)); if (v !== N) { const e = editing; setN(v); if (e) palette(); msg(''); } $('n').value = N; };
+$('n').onchange = e => pickN(e.target.value); $('dec').onclick = () => pickN(N - 1); $('inc').onclick = () => pickN(N + 1);
+function mix() { remember(); setEdit(false); cur = cube.solved(); for (const m of scramble(N)) cube.turn(cur, m); clearSol(); msg('已随机打乱。'); }
+$('mix').onclick = mix;
+$('reset').onclick = () => { remember(); cur = cube.solved(); clearSol(); msg(''); if (editing) palette(); };
+$('undo').onclick = () => { finish(); if (!hist.length) return; cur = hist.pop(); clearSol(); msg(''); if (editing) palette(); };
+$('edit').onclick = () => setEdit(!editing);
+$('blank').onclick = () => { remember(); cur.fill(6); if (N % 2) for (let f = 0; f < 6; f++) cur[f * N * N + (N * N - 1) / 2] = f; clearSol(); palette(); };
+$('solve').onclick = () => solve();
+function setMethod(m) { method = m; $('fast').setAttribute('aria-pressed', m === 'fast'); $('layer').setAttribute('aria-pressed', m === 'layer'); save(); }
+for (const m of ['fast', 'layer']) $(m).onclick = () => { if (method === m) return; setMethod(m); if (moves.length) { seek(0); solve(); } };
+$('copy').onclick = async () => {
+  let i = 0; const t = stages.map(s => `${INFO[s.id][0]}（${s.n} 步）\n` + moves.slice(i, i += s.n).map(m => moveName(m, N)).join(' ')).join('\n\n');
+  try { await navigator.clipboard.writeText(t); $('copy').textContent = '已复制'; } catch (e) { $('copy').textContent = '浏览器不允许复制'; }
+  setTimeout(() => $('copy').textContent = '复制全部公式', 1600);
+};
+function save() { try { localStorage.setItem('nxn', JSON.stringify({ N, method, speed: $('speed').value })); } catch (e) { } }
+
+// ---------- 启动 ----------
+const sizer = new ResizeObserver(() => {
+  dpr = Math.min(2, devicePixelRatio || 1);
+  W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); scale = Math.min(W * 2.4, (H - 50) * 2.2); oy = H / 2 + 22;
+  const w = $('netsec').clientWidth; if (w !== nw) { nw = w; nc.style.aspectRatio = '4/3'; nc.width = nw * dpr; nc.height = nw * .75 * dpr; } dirty = true;
+});
+function boot() {
+  let o = {}; try { o = JSON.parse(localStorage.getItem('nxn')) || {}; } catch (e) { }
+  if (o.speed) $('speed').value = o.speed; speedText(); setMethod(o.method === 'layer' ? 'layer' : 'fast'); setEdit(false);
+  setN(o.N >= 3 && o.N <= 30 ? o.N : 5); mix(); hist = [];
+  if (N <= 10) solve(); else msg('已随机打乱，按求解开始。');
+  sizer.observe(cv); sizer.observe($('netsec')); requestAnimationFrame(frame);
+}
+boot();
+}
+</script>
+</body>
+</html>
