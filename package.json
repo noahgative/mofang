@@ -1,0 +1,11 @@
+{
+  "name": "mofang",
+  "version": "1.0.0",
+  "private": true,
+  "description": "3 到 30 阶魔方求解与 3D 演示网页",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node scripts/build.js --check && node --test test/*.test.js"
+  },
+  "engines": { "node": ">=18" }
+}
