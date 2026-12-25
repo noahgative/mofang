@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>N 阶魔方求解器</title>
-<meta name="description" content="中文的 N 阶魔方求解与演示工具（NxN Rubik's cube solver），支持 3 到 30 阶。可以随机打乱、用鼠标拖动转层，或照着实物录入颜色，然后自动求解，并在 3D 魔方上逐步播放还原过程。粉色舞台上是一个可旋转的 3D 魔方，旁边是阶段列表、公式和展开图。">
+<meta name="description" content="中文的 N 阶魔方求解与演示工具（NxN Rubik's cube solver），支持 3 到 30 阶。可以随机打乱、拖动旋转视角、手动转层，或照着实物录入颜色，然后自动求解，并在 3D 魔方上逐步播放还原过程。粉色舞台上是一个可旋转的 3D 魔方，旁边是阶段列表、公式和展开图。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;800&display=swap" media="print" onload="this.media='all'">
 <style>
@@ -35,6 +35,8 @@ h1{white-space:nowrap;font-size:clamp(24px,3.2vw,40px);line-height:1.1;font-weig
 #now b{display:block;font-size:clamp(28px,4vw,52px);line-height:1;font-weight:800;min-height:1em;white-space:nowrap}
 #now span{font-size:14px}
 #view{flex:1;min-height:0;width:100%;touch-action:none;cursor:grab;display:block}
+#tools{position:relative;z-index:1;margin-top:-60px;height:60px;padding:0 24px 12px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+#tools button{pointer-events:auto;font-size:15px;padding:0 14px}#tools .seg{padding:2px;background:var(--bg)}#tools .seg button:not([aria-pressed=true]){background:none}#home{background:var(--bg)}
 #bar{padding:12px 24px 18px;background:var(--bg);display:grid;gap:10px}
 #track{position:relative;height:28px;cursor:pointer;touch-action:none}
 #segs{position:absolute;inset:9px 0;display:flex;gap:2px;border-radius:5px;overflow:hidden;background:var(--line)}
@@ -46,13 +48,14 @@ h1{white-space:nowrap;font-size:clamp(24px,3.2vw,40px);line-height:1.1;font-weig
 #keys label{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:14px}
 #speed{width:110px;accent-color:var(--ink);height:44px}
 #speedv{width:78px;white-space:nowrap;font-variant-numeric:tabular-nums}
-@media(max-width:899px){html,body{height:auto}main{display:block}#stage{height:min(82svh,680px)}#stage header{padding:14px 16px 0}#bar{padding:8px 16px 14px}}
+@media(max-width:899px){#tools{padding:0 16px 10px}html,body{height:auto}main{display:block}#stage{height:min(82svh,680px)}#stage header{padding:14px 16px 0}#bar{padding:8px 16px 14px}}
 @media(max-width:520px){#keys button{padding:0 8px;flex:1 1 auto;font-size:15px}#play{min-width:64px}#keys label{width:100%}#speed{flex:1}h1{font-size:21px}#now span{font-size:13px}}
 </style>
 <main>
 <section id="stage" aria-label="魔方演示">
   <header><h1>N 阶魔方求解器</h1><div id="now" aria-live="off"><b></b><span></span></div></header>
   <canvas id="view" aria-label="可旋转的 3D 魔方"></canvas>
+  <div id="tools"><div class="seg" id="drag" role="group" aria-label="拖动魔方时"><button id="orbit" aria-pressed="true">转视角</button><button id="twist" aria-pressed="false">转层</button></div><button id="home">视角复位</button></div>
   <div id="bar">
     <div id="track" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><div id="segs"></div><div id="knob"></div></div>
     <div id="keys">
@@ -115,10 +118,11 @@ details b{font-weight:800}
     <canvas id="net" aria-label="六个面的展开图"></canvas>
     <p class="note" id="nethint"></p>
   </div>
-  <details><summary>公式怎么读</summary>
+  <details><summary>公式和操作说明</summary>
     <p><b>R L U D F B</b> 表示正对右、左、上、下、前、后面，把最外一层顺时针转 90°。加 <b>'</b> 是逆时针，加 <b>2</b> 是转 180°。</p>
     <p><b>Rw</b> 是连同里面一层一起转，<b>3Rw</b> 是外面三层一起转。</p>
     <p><b>3R</b> 只转从右数第 3 层，<b>2-4R</b> 是第 2 到第 4 层一起转，方向都以右面为准。</p>
+    <p>拖动魔方可以转到任意角度。想用手转某一层，先切到「转层」，再拖动色块；这时拖空白处、按右键拖或双指拖仍然是转视角。键盘可用 Shift 加方向键。</p>
   </details>
 </section>
 </main>
@@ -858,9 +862,15 @@ function solve(auto) {
 }
 
 // ---------- 3D 绘制（画家算法：按转动层把魔方切成三片） ----------
-const cv = $('view'), cx = cv.getContext('2d'); let W = 0, H = 0, yaw = -.62, pitch = .5, scale = 1, oy = 0; const D = 8;
-const viewM = () => { const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(pitch), d = Math.sin(pitch); return [[a, 0, b], [d * b, c, -d * a], [-c * b, d, c * a]]; };
-let VM = viewM();
+const cv = $('view'), cx = cv.getContext('2d'); let W = 0, H = 0, scale = 1, oy = 0; const D = 8;
+const HOME = (() => { const a = Math.cos(-.62), b = Math.sin(-.62), c = Math.cos(.5), d = Math.sin(.5); return [[a, 0, b], [d * b, c, -d * a], [-c * b, d, c * a]]; })();
+let VM = HOME, vel = [0, 0], homing = 0, moved = false; // VM 的三行是屏幕右、上、朝外方向
+const unit = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
+function setView(x, z) { z = unit(z); const k = dot(x, z); x = unit(x.map((v, i) => v - k * z[i])); VM = [x, cross(z, x), z]; moved = true; } // 重新正交化，避免误差累积
+function orbit(ax, ay) { // 绕屏幕竖轴、横轴旋转，任意方向都不受限
+  const mix = (u, v, a) => { const c = Math.cos(a), s = Math.sin(a); return [u.map((x, i) => x * c + v[i] * s), v.map((x, i) => x * c - u[i] * s)]; };
+  let [X, Y, Z] = VM; [X, Z] = mix(X, Z, ax); [Z, Y] = mix(Z, Y, ay); setView(X, Z);
+}
 const RGB = HEX.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
 const spinV = (p, a, c, s) => a === 0 ? [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c] : a === 1 ? [p[2] * s + p[0] * c, p[1], p[2] * c - p[0] * s] : [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -893,7 +903,7 @@ function part(axis, lo, hi, ang) {
   }
 }
 function draw(t) {
-  VM = viewM(); cx.clearRect(0, 0, W, H);
+  cx.clearRect(0, 0, W, H);
   cx.fillStyle = 'rgba(30,5,15,.22)'; cx.beginPath(); cx.ellipse(W / 2, oy + scale * .213, scale * .2, scale * .036, 0, 0, 7); cx.fill();
   if (!anim) return part(0, 0, N - 1, 0);
   const { a, lo, hi } = anim.m, k = Math.min(1, (t - anim.t0) / anim.dur), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) ** 2, q = anim.m.t === 3 ? -1 : anim.m.t, ang = Math.max(0, e) * q * Math.PI / 2;
@@ -910,7 +920,9 @@ function frame(t) {
     else if (r <= 8 && !calm.matches) next(850 / r);
     else { acc += dt * r / 1000; const k = Math.min(acc | 0, moves.length - idx); if (k) { acc -= k; seek(idx + k); } }
   }
-  if (anim || dirty) { dirty = false; draw(t); if (!anim) drawNet(); }
+  if (homing) { homing = Math.max(0, homing - dt); const k = calm.matches ? 1 : 1 - Math.exp(-dt / 70), L = i => VM[i].map((v, j) => v + (HOME[i][j] - v) * k); if (homing && k < 1) setView(L(0), L(2)); else { VM = HOME; homing = 0; moved = true; } }
+  else if (!ptr.size && Math.hypot(...vel) > 2e-5) { orbit(vel[0] * dt, vel[1] * dt); const k = Math.exp(-dt / 260); vel = vel.map(v => v * k); }
+  if (anim || dirty || moved) { const net = dirty && !anim; if (net) dirty = false; moved = false; draw(t); if (net) drawNet(); }
   requestAnimationFrame(frame);
 }
 
@@ -933,8 +945,8 @@ function palette() {
   CNAME.forEach((n, i) => { const b = $('c' + i); b.setAttribute('aria-pressed', brush === i); b.lastChild.textContent = `${c[i]}/${N * N}`; b.onclick = () => { brush = i; palette(); }; });
 }
 function setEdit(on) {
-  editing = on; $('edit').setAttribute('aria-pressed', on); $('edit').textContent = on ? '完成录入' : '录入颜色'; $('pal').hidden = $('blank').hidden = !on; $('nett').textContent = on ? '录入颜色' : '展开图';
-  $('nethint').textContent = on ? '选一种颜色，在展开图或 3D 魔方上点按或拖动上色。展开图中间一行依次是左、前、右、后。标准配色：白对黄，绿对蓝，红对橙；白上绿前时红在右。' : '';
+  editing = on; $('drag').style.visibility = on ? 'hidden' : ''; $('edit').setAttribute('aria-pressed', on); $('edit').textContent = on ? '完成录入' : '录入颜色'; $('pal').hidden = $('blank').hidden = !on; $('nett').textContent = on ? '录入颜色' : '展开图';
+  $('nethint').textContent = on ? '选一种颜色，在展开图上点按或拖动上色，也可以点按 3D 魔方上的色块，拖动魔方可以转到其他面。展开图中间一行依次是左、前、右、后。标准配色：白对黄，绿对蓝，红对橙；白上绿前时红在右。' : '';
   if (on) { if (moves.length || busy) clearSol(); palette(); msg(''); }
 }
 
@@ -947,23 +959,39 @@ function pick(e) {
   const p = [0, 1, 2].map(k => o[k] + d[k] * t0), a = NORM[f].findIndex(v => v), l = p.map((v, k) => k === a ? (NORM[f][a] > 0 ? N - 1 : 0) : Math.max(0, Math.min(N - 1, Math.floor((v + 1) * N / 2))));
   return { f, p, l, a, s: cube.idxOf(f, l) };
 }
-let drag = null;
-cv.onpointerdown = e => { if (drag) return; cv.setPointerCapture(e.pointerId); const h = pick(e); drag = { id: e.pointerId, x: e.clientX, y: e.clientY, h, paint: editing && h }; if (drag.paint) { remember(); paint(h.s); buttons(); } };
-cv.onpointermove = e => {
-  if (!drag) { cv.style.cursor = pick(e) ? (editing ? 'crosshair' : 'pointer') : 'grab'; return; }
-  if (e.pointerId !== drag.id) return;
-  if (drag.paint) { const h = pick(e); if (h) paint(h.s); return; }
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (drag.h) {
-    if (Math.hypot(dx, dy) < 10 || drag.used) return; drag.used = true;
-    const { p, a, f, l } = drag.h; let best = null;
-    for (let k = 0; k < 3; k++) if (k !== a) { const q = p.slice(); q[k] += .05; const A = proj(p), B = proj(q), v = [B[0] - A[0], B[1] - A[1]], c = (v[0] * dx + v[1] * dy) / Math.hypot(...v); if (!best || Math.abs(c) > Math.abs(best.c)) best = { c, k }; }
-    const T = [0, 0, 0]; T[best.k] = Math.sign(best.c); const w = cross(NORM[f], T), x = w.findIndex(v => v);
-    manual({ a: x, lo: l[x], hi: l[x], t: w[x] > 0 ? 1 : 3 }); return;
-  }
-  yaw += dx * .009; pitch = Math.max(-1.45, Math.min(1.45, pitch + dy * .009)); drag.x = e.clientX; drag.y = e.clientY; dirty = true;
+const ptr = new Map(); let drag = null, tool = 'orbit'; // 按下的手指或鼠标；drag.mode: orbit 转视角，twist 转层
+cv.onpointerdown = e => {
+  cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); vel = [0, 0]; homing = 0;
+  if (ptr.size > 1) { if (drag && !drag.used) { drag.mode = 'orbit'; drag.far = true; } return; } // 双指总是转视角
+  const h = pick(e); drag = { x: e.clientX, y: e.clientY, h, t: e.timeStamp, mode: tool === 'twist' && h && !editing && !e.button && !e.shiftKey ? 'twist' : 'orbit' };
+  if (drag.mode === 'orbit') cv.style.cursor = 'grabbing';
 };
-cv.onpointerup = cv.onpointercancel = () => drag = null;
+cv.onpointermove = e => {
+  const o = ptr.get(e.pointerId);
+  if (!o) { cv.style.cursor = tool === 'twist' && !editing && pick(e) ? 'pointer' : 'grab'; return; }
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (drag.mode === 'orbit') {
+    if (!drag.far && Math.hypot(dx, dy) < 5) return; drag.far = true; // 轻微抖动仍算点按
+    const k = 5 / Math.max(320, Math.min(W, H)) / ptr.size, ax = (e.clientX - o[0]) * k, ay = (e.clientY - o[1]) * k, dt = Math.max(4, e.timeStamp - drag.t);
+    orbit(ax, ay); vel = [vel[0] * .6 + ax / dt * .4, vel[1] * .6 + ay / dt * .4]; drag.t = e.timeStamp; ptr.set(e.pointerId, [e.clientX, e.clientY]); return;
+  }
+  if (Math.hypot(dx, dy) < 10 || drag.used) return; drag.used = true;
+  const { p, a, f, l } = drag.h; let best = null;
+  for (let k = 0; k < 3; k++) if (k !== a) { const q = p.slice(); q[k] += .05; const A = proj(p), B = proj(q), v = [B[0] - A[0], B[1] - A[1]], c = (v[0] * dx + v[1] * dy) / Math.hypot(...v); if (!best || Math.abs(c) > Math.abs(best.c)) best = { c, k }; }
+  const T = [0, 0, 0]; T[best.k] = Math.sign(best.c); const w = cross(NORM[f], T), x = w.findIndex(v => v);
+  manual({ a: x, lo: l[x], hi: l[x], t: w[x] > 0 ? 1 : 3 });
+};
+cv.onpointerup = cv.onpointercancel = e => {
+  ptr.delete(e.pointerId); if (ptr.size || !drag) return;
+  if (e.type === 'pointerup' && editing && drag.h && !drag.far) { remember(); paint(drag.h.s); buttons(); }
+  if (calm.matches || e.timeStamp - drag.t > 80 || !drag.far) vel = [0, 0];
+  drag = null; cv.style.cursor = 'grab';
+};
+cv.oncontextmenu = e => e.preventDefault();
+function setTool(t) { tool = t; $('orbit').setAttribute('aria-pressed', t === 'orbit'); $('twist').setAttribute('aria-pressed', t === 'twist'); save(); tick(); }
+$('orbit').onclick = () => setTool('orbit'); $('twist').onclick = () => setTool('twist');
+$('home').onclick = () => { vel = [0, 0]; homing = 700; };
 
 // ---------- 面板 ----------
 const stageStart = i => stages.slice(0, i).reduce((a, s) => a + s.n, 0);
@@ -975,7 +1003,7 @@ function buttons() { const e = !moves.length; for (const i of ['first', 'prev'])
 let pageKey = '';
 function tick() {
   buttons(); const L = moves.length, m = moves[idx - 1];
-  $('now').firstChild.textContent = m ? moveName(m, N) : ''; $('now').lastChild.textContent = m ? describe(m) : L ? `共 ${L} 步，按播放开始` : '拖动色块转层，拖动空白处转视角';
+  $('now').firstChild.textContent = m ? moveName(m, N) : ''; $('now').lastChild.textContent = m ? describe(m) : L ? `共 ${L} 步，按播放开始` : tool === 'twist' ? '拖动色块转层，拖空白处转视角' : '拖动魔方可任意旋转';
   $('knob').style.left = (L ? idx / L * 100 : 0) + '%'; $('knob').hidden = !L;
   const tr = $('track'); tr.setAttribute('aria-valuemax', L); tr.setAttribute('aria-valuenow', idx); tr.setAttribute('aria-valuetext', `第 ${idx} 步，共 ${L} 步`);
   if (!L) return;
@@ -1001,7 +1029,10 @@ let sliding = false; const slide = e => { const r = $('track').getBoundingClient
 $('track').onpointerdown = e => { if (!moves.length) return; setPlay(false); sliding = true; $('track').setPointerCapture(e.pointerId); slide(e); };
 $('track').onpointermove = e => sliding && slide(e); $('track').onpointerup = $('track').onpointercancel = () => sliding = false;
 addEventListener('keydown', e => {
+  const A = { ArrowLeft: [-.15, 0], ArrowRight: [.15, 0], ArrowUp: [0, -.15], ArrowDown: [0, .15] }[e.key];
+  if (A && e.shiftKey && !e.target.matches('input')) { e.preventDefault(); homing = 0; orbit(...A); return; }
   if (e.target.matches('input') || !moves.length || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.shiftKey && e.key.startsWith('Arrow')) return;
   if (e.key === ' ' && !e.target.closest('button,summary')) { e.preventDefault(); setPlay(!playing); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); setPlay(false); next(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); setPlay(false); prev(); }
 });
@@ -1021,20 +1052,20 @@ $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(t); $('copy').textContent = '已复制'; } catch (e) { $('copy').textContent = '浏览器不允许复制'; }
   setTimeout(() => $('copy').textContent = '复制全部公式', 1600);
 };
-function save() { try { localStorage.setItem('nxn', JSON.stringify({ N, method, speed: $('speed').value })); } catch (e) { } }
+function save() { try { localStorage.setItem('nxn', JSON.stringify({ N, method, tool, speed: $('speed').value })); } catch (e) { } }
 
 // ---------- 启动 ----------
 const sizer = new ResizeObserver(() => {
   dpr = Math.min(2, devicePixelRatio || 1);
-  W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); scale = Math.min(W * 2.4, (H - 50) * 2.2); oy = H / 2 + 22;
+  W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); scale = Math.min(W * 2.2, (H - 50) * 2.15); oy = H / 2 + 22;
   const w = $('netsec').clientWidth; if (w !== nw) { nw = w; nc.style.aspectRatio = '4/3'; nc.width = nw * dpr; nc.height = nw * .75 * dpr; } dirty = true;
 });
 function boot() {
   let o = {}; try { o = JSON.parse(localStorage.getItem('nxn')) || {}; } catch (e) { }
-  if (o.speed) $('speed').value = o.speed; speedText(); setMethod(o.method === 'layer' ? 'layer' : 'fast'); setEdit(false);
+  if (o.speed) $('speed').value = o.speed; speedText(); setMethod(o.method === 'layer' ? 'layer' : 'fast'); setEdit(false); const wanted = o.tool;
   setN(o.N >= 3 && o.N <= 30 ? o.N : 5); mix(); hist = [];
   if (N <= 10) solve(); else msg('已随机打乱，按求解开始。');
-  sizer.observe(cv); sizer.observe($('netsec')); requestAnimationFrame(frame);
+  setTool(wanted === 'twist' ? 'twist' : 'orbit'); sizer.observe(cv); sizer.observe($('netsec')); requestAnimationFrame(frame);
 }
 boot();
 }
