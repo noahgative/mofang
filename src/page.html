@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>N 阶魔方求解器</title>
-<meta name="description" content="中文的 N 阶魔方求解与演示工具（NxN Rubik's cube solver），支持 3 到 30 阶。可以随机打乱、拖动旋转视角、手动转层，或照着实物录入颜色，然后自动求解，并在 3D 魔方上逐步播放还原过程。粉色舞台上是一个可旋转的 3D 魔方，旁边是阶段列表、公式和展开图。">
+<meta name="description" content="中文的 N 阶魔方求解与演示工具（NxN Rubik's cube solver），支持 3 到 30 阶。可以随机打乱、拖动旋转视角、手动转层，照着实物录入颜色，也可以上传六个面的照片自动识别，然后自动求解，并在 3D 魔方上逐步播放还原过程。粉色舞台上是一个可旋转的 3D 魔方，旁边是阶段列表、公式和展开图。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;800&display=swap" media="print" onload="this.media='all'">
 <style>
@@ -93,6 +93,15 @@ h1{white-space:nowrap;font-size:clamp(24px,3.2vw,40px);line-height:1.1;font-weig
 #pal button.w{color:#fff}
 #pal button[aria-pressed=true]{outline:4px solid var(--ink);outline-offset:2px}
 .note{font-size:14px;color:var(--dim)}
+#acts button{padding:0 13px}
+.file{min-height:44px;border-radius:10px;background:var(--btn);color:var(--btnink);font-weight:800;padding:0 18px;display:inline-flex;align-items:center;cursor:pointer}
+#files{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}#files:focus-visible+*,.row:has(#files:focus-visible) .file{outline:3px solid #1554c7;outline-offset:2px}
+#shotsec.over{outline:3px dashed var(--ink);outline-offset:8px;border-radius:8px}
+#shotmsg,#check{font-size:15px}#shotmsg:empty{display:none}#shotmsg.bad{color:var(--bad);font-weight:500}
+#shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#shots button{padding:0 0 6px;overflow:hidden;font-size:14px;line-height:1.3}#shots button.warn{color:var(--bad);box-shadow:inset 0 0 0 2px var(--bad)}#shots button.on{box-shadow:inset 0 0 0 3px var(--ink)}
+#shots canvas{display:block;width:100%;aspect-ratio:1;margin-bottom:6px}
+#fix{display:grid;gap:10px}#fixcv{width:100%;display:block;touch-action:none;cursor:move;border-radius:10px}
 summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 0;font-weight:500}
 details p{font-size:15px;margin-bottom:8px}
 details b{font-weight:800}
@@ -101,7 +110,7 @@ details b{font-weight:800}
 <section id="panel">
   <div class="sec">
     <div class="row"><label for="n"><h2>阶数</h2></label><button id="dec" aria-label="减一阶">−</button><input id="n" type="number" min="3" max="30" value="5" inputmode="numeric"><button id="inc" aria-label="加一阶">+</button><span class="note">3 到 30 阶</span></div>
-    <div class="row"><button id="mix">随机打乱</button><button id="edit" aria-pressed="false">录入颜色</button><button id="undo" disabled>撤销</button><button id="reset">恢复原样</button></div>
+    <div class="row" id="acts"><button id="mix">随机打乱</button><button id="edit" aria-pressed="false">录入颜色</button><button id="photo" aria-pressed="false">拍照识别</button><button id="undo" disabled>撤销</button><button id="reset">恢复原样</button></div>
     <div class="seg" role="group" aria-label="三阶部分的解法"><button id="fast" aria-pressed="true">步数少<br><small>两阶段算法</small></button><button id="layer" aria-pressed="false">看得懂<br><small>分层法</small></button></div>
     <button id="solve" class="main">求解</button>
     <p id="msg" role="status"></p>
@@ -112,10 +121,26 @@ details b{font-weight:800}
     <div class="head"><span id="page"></span><button id="copy">复制全部公式</button></div>
     <div id="moves"></div>
   </div>
+  <div class="sec" id="shotsec" hidden>
+    <h2>拍照识别</h2>
+    <p class="note">六个面各拍一张，尽量正对着拍，避开反光。顺序和方向都不限。照片只在你的设备上处理，不会上传。</p>
+    <div class="row"><label class="file" for="files">选择照片</label><input id="files" type="file" accept="image/*" multiple><button id="wipe" hidden>全部移除</button></div>
+    <p id="shotmsg" role="status"></p>
+    <button id="useN" hidden></button>
+    <div id="shots"></div>
+    <div id="fix" hidden>
+      <canvas id="fixcv" aria-label="调整魔方外框"></canvas>
+      <p class="note">拖动四个角，让格线对准魔方最外圈。</p>
+      <div class="row"><button id="fixok" class="main">对准了</button><button id="fixdel">移除这张</button></div>
+    </div>
+    <button id="read" class="main" disabled>识别颜色</button>
+  </div>
   <div class="sec" id="netsec">
     <div class="head"><h2 id="nett">展开图</h2><button id="blank" hidden>清空重填</button></div>
     <div id="pal" hidden></div>
     <canvas id="net" aria-label="六个面的展开图"></canvas>
+    <p id="check" hidden></p>
+    <button id="swap" hidden>换一种拼法</button>
     <p class="note" id="nethint"></p>
   </div>
   <details><summary>公式和操作说明</summary>
@@ -128,6 +153,9 @@ details b{font-weight:800}
 </main>
 <script id="core">
 /*SOLVER*/
+</script>
+<script>
+/*VISION*/
 </script>
 <script>
 {
@@ -147,9 +175,11 @@ const INFO = {
   pll: ['顶层归位', 5, '交换顶层各块的位置，完成还原。'],
 };
 let N = 5, cube, cur, base, moves = [], stages = [], idx = 0, method = 'fast', hist = [], editing = false, brush = 0, playing = false, anim = null, acc = 0, dirty = true, busy = 0, worker = null;
+const doubt = new Set(); let options = [], option = 0, readAt = 0; // 识别后把握不大的格子；几种都说得通的拼法
 
 // ---------- 状态 ----------
-function setN(n) { N = n; cube = makeCube(N); cur = cube.solved(); hist = []; $('n').value = N; clearSol(); save(); }
+function setN(n) { N = n; cube = makeCube(N); cur = cube.solved(); hist = []; $('n').value = N; forget(); clearSol(); save(); }
+function forget() { doubt.clear(); options = []; readAt = 0; showCheck(); }
 function clearSol() { stopWorker(); finish(); base = cur.slice(); moves = []; stages = []; idx = 0; playing = false; renderSol(); }
 function remember() { finish(); hist.push(cur.slice()); if (hist.length > 100) hist.shift(); }
 function finish() { if (!anim) return; const a = anim; anim = null; cube.turn(cur, a.m); a.done && a.done(); dirty = true; }
@@ -165,13 +195,14 @@ function seek(k) {
   dirty = true; tick();
 }
 function setPlay(p) { if (p && idx >= moves.length) seek(0); playing = p && moves.length > 0; acc = 0; tick(); }
-function manual(m) { if (busy) stopWorker(); remember(); const keep = m; start(keep, 220, null); const a = anim; anim = null; const now = cur; if (a) { const s = cur.slice(); cube.turn(s, m); base = s; moves = []; stages = []; idx = 0; playing = false; cur = now; anim = a; renderSol(); } else clearSol(); msg(''); }
+function manual(m) { if (busy) stopWorker(); remember(); forget(); const keep = m; start(keep, 220, null); const a = anim; anim = null; const now = cur; if (a) { const s = cur.slice(); cube.turn(s, m); base = s; moves = []; stages = []; idx = 0; playing = false; cur = now; anim = a; renderSol(); } else clearSol(); msg(''); }
 
 // ---------- 求解 ----------
 function msg(t, bad) { $('msg').textContent = t; $('msg').className = bad ? 'bad' : ''; }
 function stopWorker() { if (worker) worker.terminate(); worker = null; clearInterval(busy); busy = 0; $('solve').textContent = '求解'; }
 function solve(auto) {
   if (busy) { stopWorker(); msg('已停止。'); return; }
+  if (!$('shotsec').hidden) setShots(false);
   finish(); playing = false;
   const left = cur.reduce((a, c) => a + (c > 5), 0);
   if (left) return msg(`还有 ${left} 块没有上色。`, true);
@@ -237,6 +268,7 @@ function part(axis, lo, hi, ang) {
       p[u] = i; p[v] = j; cx.fillStyle = fill[cur[cube.idxOf(f, p)]];
       const x0 = -1 + (i + gap) * h, x1 = -1 + (i + 1 - gap) * h, y0 = -1 + (j + gap) * h, y1 = -1 + (j + 1 - gap) * h;
       poly([pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1)], rr);
+      if (doubt.size && doubt.has(cube.idxOf(f, p))) ring(cx, ...pt((x0 + x1) / 2, (y0 + y1) / 2), h * scale / D * .13);
     }
   }
 }
@@ -269,10 +301,11 @@ const nc = $('net'), nx = nc.getContext('2d'), NP = [[1, 0], [2, 1], [1, 1], [1,
 const cell = () => (nw - 9) / (4 * N);
 function drawNet() {
   if (!nw) return; const s = cell(), g = N > 12 ? .4 : 1; nx.setTransform(dpr, 0, 0, dpr, 0, 0); nx.clearRect(0, 0, nw, nw);
-  for (let f = 0; f < 6; f++) { const x = NP[f][0] * (N * s + 3), y = NP[f][1] * (N * s + 3); nx.fillStyle = '#17121a'; nx.fillRect(x, y, N * s, N * s); for (let i = 0; i < N * N; i++) { nx.fillStyle = HEX[cur[f * N * N + i]]; nx.fillRect(x + i % N * s + g / 2, y + (i / N | 0) * s + g / 2, s - g, s - g); } }
+  for (let f = 0; f < 6; f++) { const x = NP[f][0] * (N * s + 3), y = NP[f][1] * (N * s + 3); nx.fillStyle = '#17121a'; nx.fillRect(x, y, N * s, N * s); for (let i = 0; i < N * N; i++) { nx.fillStyle = HEX[cur[f * N * N + i]]; nx.fillRect(x + i % N * s + g / 2, y + (i / N | 0) * s + g / 2, s - g, s - g); if (doubt.has(f * N * N + i)) ring(nx, x + (i % N + .5) * s, y + ((i / N | 0) + .5) * s, s * .27); } }
 }
+function ring(c, x, y, r) { for (const [w, k] of [[r * .75, '#fff'], [r * .38, '#17121a']]) { c.lineWidth = w; c.strokeStyle = k; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); } }
 function netHit(e) { const r = nc.getBoundingClientRect(), s = cell(), b = N * s + 3, x = e.clientX - r.left, y = e.clientY - r.top; for (let f = 0; f < 6; f++) { const c = Math.floor((x - NP[f][0] * b) / s), q = Math.floor((y - NP[f][1] * b) / s); if (c >= 0 && c < N && q >= 0 && q < N) return f * N * N + q * N + c; } return -1; }
-function paint(s) { if (s < 0 || cur[s] === brush) return; cur[s] = brush; base = cur.slice(); dirty = true; palette(); }
+function paint(s) { if (s >= 0 && doubt.delete(s)) { dirty = true; showCheck(); } if (s < 0 || cur[s] === brush) return; cur[s] = brush; base = cur.slice(); dirty = true; palette(); }
 let painting = false;
 nc.onpointerdown = e => { if (!editing) return; const s = netHit(e); if (s < 0) return; nc.setPointerCapture(e.pointerId); painting = true; remember(); paint(s); buttons(); };
 nc.onpointermove = e => { if (painting) paint(netHit(e)); };
@@ -285,7 +318,7 @@ function palette() {
 function setEdit(on) {
   editing = on; $('drag').style.visibility = on ? 'hidden' : ''; $('edit').setAttribute('aria-pressed', on); $('edit').textContent = on ? '完成录入' : '录入颜色'; $('pal').hidden = $('blank').hidden = !on; $('nett').textContent = on ? '录入颜色' : '展开图';
   $('nethint').textContent = on ? '选一种颜色，在展开图上点按或拖动上色，也可以点按 3D 魔方上的色块，拖动魔方可以转到其他面。展开图中间一行依次是左、前、右、后。标准配色：白对黄，绿对蓝，红对橙；白上绿前时红在右。' : '';
-  if (on) { if (moves.length || busy) clearSol(); palette(); msg(''); }
+  if (on) { if (moves.length || busy) clearSol(); palette(); msg(''); } else forget();
 }
 
 // ---------- 指针：转视角 / 拖层 / 上色 ----------
@@ -331,6 +364,88 @@ function setTool(t) { tool = t; $('orbit').setAttribute('aria-pressed', t === 'o
 $('orbit').onclick = () => setTool('orbit'); $('twist').onclick = () => setTool('twist');
 $('home').onclick = () => { vel = [0, 0]; homing = 700; };
 
+// ---------- 拍照识别 ----------
+let shots = [], fixing = -1, grab = null, job = 0; // shots: {img, pic, quad, ok}
+const rest = () => new Promise(r => setTimeout(r, 20)), shotMsg = (t, bad) => { $('shotmsg').textContent = t; $('shotmsg').className = bad ? 'bad' : ''; };
+function setShots(on) { $('shotsec').hidden = !on; $('photo').setAttribute('aria-pressed', on); $('netsec').hidden = on; if (on) { if (editing) setEdit(false); $('solsec').hidden = true; drawShots(); } else { fixing = -1; $('solsec').hidden = !moves.length; } }
+async function loadShot(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)), pic = document.createElement('canvas'); pic.width = Math.round(im.naturalWidth * k); pic.height = Math.round(im.naturalHeight * k);
+    const c = pic.getContext('2d', { willReadFrequently: true }); c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, pic.width, pic.height);
+    return { pic, img: c.getImageData(0, 0, pic.width, pic.height), quad: null, ok: false };
+  } finally { URL.revokeObjectURL(url); }
+}
+async function addFiles(list) {
+  const files = [...list].filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/i.test(f.name)); if (!files.length) return;
+  const room = 6 - shots.length, id = ++job; let broken = 0; fixing = -1;
+  for (const [i, f] of files.slice(0, room).entries()) {
+    shotMsg(`正在处理第 ${i + 1} 张，共 ${Math.min(room, files.length)} 张`); await rest(); if (id !== job) return;
+    try { const s = await loadShot(f); if (id !== job) return; Object.assign(s, locateFace(s.img, N)); shots.push(s); } catch (e) { broken++; }
+    drawShots();
+  }
+  await checkOrder(id); if (id !== job) return; shotState(broken ? `有 ${broken} 张图片打不开，请换成 JPG 或 PNG 格式。` : files.length > room ? '最多用 6 张，多出的没有添加。' : '');
+}
+async function checkOrder(id) { // 用前几张照片核对阶数，不一致时给出切换按钮
+  $('useN').hidden = true; if (!shots.length) return; shotMsg('正在核对阶数'); const vote = {};
+  for (const s of shots.slice(0, 3)) { if (Object.values(vote).some(v => v > 1)) break; await rest(); if (id !== job) return; const g = guessOrder(s.img); if (g) vote[g] = (vote[g] || 0) + 1; }
+  const [k, n] = Object.entries(vote).sort((a, b) => b[1] - a[1])[0] || [0, 0];
+  if (+k && +k !== N && (n > 1 || shots.length < 2)) { $('useN').hidden = false; $('useN').textContent = `照片看起来是 ${k} 阶，改为 ${k} 阶`; $('useN').onclick = () => pickN(+k); }
+}
+async function relocate() { // 阶数变了，重新找格子
+  const id = ++job; $('useN').hidden = true; fixing = -1;
+  for (const s of shots) { shotMsg(`正在按 ${N} 阶重新找格子`); await rest(); if (id !== job) return; Object.assign(s, locateFace(s.img, N)); drawShots(); }
+  shotState('');
+}
+function shotState(extra) { const w = shots.filter(s => !s.ok).length, n = shots.length; shotMsg([extra, !n ? '' : w ? `有 ${w} 张没有把握，点开照片把格线对准魔方。` : n < 6 ? `已添加 ${n} 张，还差 ${6 - n} 张。` : '六张都找到了，看一眼格线是否对准，然后识别。'].filter(Boolean).join(' '), !!extra || w > 0); drawShots(); }
+function gridOn(c, quad, to, bold) { // 画出 N×N 格线
+  const f = quadMap(quad); if (!f) return; for (const [w, col] of [[bold ? 5 : 3, 'rgba(0,0,0,.55)'], [bold ? 2.2 : 1.4, '#fff']]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); for (let i = 0; i <= N; i++) { const t = i / N * 2 - 1; for (const [a, b] of [[[t, -1], [t, 1]], [[-1, t], [1, t]]]) { c.moveTo(...to(f(...a))); c.lineTo(...to(f(...b))); } } c.stroke(); }
+}
+function drawShots() {
+  $('shots').innerHTML = shots.map((s, i) => `<button data-i="${i}" class="${i === fixing ? 'on ' : ''}${s.ok ? '' : 'warn'}"><canvas></canvas>第 ${i + 1} 张${s.ok ? '' : '，请对准'}</button>`).join('');
+  shots.forEach((s, i) => { // 缩略图裁到魔方附近
+    const cvs = $('shots').children[i].firstChild, w = cvs.width = cvs.height = 240, c = cvs.getContext('2d'), xs = s.quad.map(p => p[0]), ys = s.quad.map(p => p[1]), z = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 1.25, x = (Math.max(...xs) + Math.min(...xs) - z) / 2, y = (Math.max(...ys) + Math.min(...ys) - z) / 2, k = w / z;
+    c.fillStyle = '#17121a'; c.fillRect(0, 0, w, w); c.drawImage(s.pic, -x * k, -y * k, s.pic.width * k, s.pic.height * k); gridOn(c, s.quad, p => [(p[0] - x) * k, (p[1] - y) * k]);
+  });
+  $('read').disabled = shots.length < 6; $('read').textContent = shots.length < 6 ? `识别颜色（${shots.length}/6）` : '识别颜色'; $('wipe').hidden = !shots.length; $('fix').hidden = fixing < 0; if (fixing >= 0) drawFix();
+}
+function drawFix() {
+  const s = shots[fixing], c = $('fixcv'), w = $('shotsec').clientWidth, k = Math.min(w / s.pic.width, innerHeight * .62 / s.pic.height), W = s.pic.width * k, H = s.pic.height * k, x = c.getContext('2d'); c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px'; s.k = k;
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.drawImage(s.pic, 0, 0, W, H); gridOn(x, s.quad, p => [p[0] * k, p[1] * k], true);
+  s.quad.forEach((p, i) => { x.beginPath(); x.arc(p[0] * k, p[1] * k, 11, 0, 7); x.fillStyle = grab && grab.i === i ? '#1554c7' : '#fff'; x.fill(); x.lineWidth = 3; x.strokeStyle = '#17121a'; x.stroke(); });
+  if (grab) { // 放大镜，放在离手指远的一侧
+    const [px, py] = s.quad[grab.i], R = 52, X = px * k < W / 2 ? W - R - 8 : R + 8, Y = R + 8, z = 3 * k; x.save(); x.beginPath(); x.arc(X, Y, R, 0, 7); x.fillStyle = '#17121a'; x.fill(); x.clip(); x.drawImage(s.pic, X - px * z, Y - py * z, s.pic.width * z, s.pic.height * z); gridOn(x, s.quad, p => [X + (p[0] - px) * z, Y + (p[1] - py) * z]); x.restore(); x.beginPath(); x.arc(X, Y, R, 0, 7); x.lineWidth = 3; x.strokeStyle = '#fff'; x.stroke();
+  }
+}
+const fixAt = e => { const r = $('fixcv').getBoundingClientRect(), k = shots[fixing].k; return [(e.clientX - r.left) / k, (e.clientY - r.top) / k]; };
+$('fixcv').onpointerdown = e => { const p = fixAt(e), q = shots[fixing].quad, d = q.map(v => Math.hypot(v[0] - p[0], v[1] - p[1])), i = d.indexOf(Math.min(...d)); $('fixcv').setPointerCapture(e.pointerId); grab = { i, dx: q[i][0] - p[0], dy: q[i][1] - p[1] }; drawFix(); };
+$('fixcv').onpointermove = e => { if (!grab) return; const p = fixAt(e), s = shots[fixing], old = s.quad[grab.i]; s.quad[grab.i] = [Math.max(0, Math.min(s.pic.width, p[0] + grab.dx)), Math.max(0, Math.min(s.pic.height, p[1] + grab.dy))]; const q = s.quad, bent = q.some((a, i) => { const b = q[(i + 1) % 4], c = q[(i + 2) % 4]; return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) < 200; }); if (bent) s.quad[grab.i] = old; drawFix(); }; // 不允许拖成凹形或翻面
+$('fixcv').onpointerup = $('fixcv').onpointercancel = () => { if (!grab) return; grab = null; shots[fixing].ok = true; drawShots(); };
+$('shots').onclick = e => { const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.i; fixing = fixing === i ? -1 : i; drawShots(); if (fixing >= 0) $('fix').scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); };
+$('fixok').onclick = () => { shots[fixing].ok = true; fixing = -1; shotState(''); };
+$('fixdel').onclick = () => { shots.splice(fixing, 1); fixing = -1; shotState(''); };
+$('wipe').onclick = () => { job++; shots = []; fixing = -1; $('useN').hidden = true; shotState(''); };
+$('files').onchange = e => { const f = [...e.target.files]; e.target.value = ''; addFiles(f); };
+$('shotsec').ondragover = e => { e.preventDefault(); $('shotsec').classList.add('over'); }; $('shotsec').ondragleave = () => $('shotsec').classList.remove('over');
+$('shotsec').ondrop = e => { e.preventDefault(); $('shotsec').classList.remove('over'); addFiles(e.dataTransfer.files); };
+$('photo').onclick = () => setShots($('shotsec').hidden);
+$('read').onclick = async () => {
+  shotMsg('正在识别颜色'); $('read').disabled = true; await rest(); let r;
+  try { r = recognize(N, shots.map(s => sampleFace(s.img, s.quad, N))); } catch (e) { drawShots(); return shotMsg('识别出错：' + e.message, true); }
+  drawShots(); const force = $('read').dataset.force === N + shots.map(s => s.quad.join()).join();
+  if (r.bad && !force) { $('read').dataset.force = N + shots.map(s => s.quad.join()).join(); $('read').textContent = '仍然填入，再手动修改'; return shotMsg((r.glare ? '照片过曝，白色和黄色分不清，建议换个光线重拍。' : '六张照片拼不成一个合理的魔方。请检查是否有一面拍了两次、格线是否对准，以及是否为标准配色（白对黄、绿对蓝、红对橙）。'), true); }
+  $('read').dataset.force = ''; remember(); readAt = hist.length; const keep = r.list, from = cur; setShots(false); setEdit(true); options = keep; option = 0; cur = from; useOption(0); if (r.glare) msg('照片有些过曝，白色和黄色可能分不清，请重点核对。', true);
+  $('netsec').scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+};
+function useOption(i) { const o = options[i]; option = i; cur = Uint8Array.from(o.st); base = cur.slice(); doubt.clear(); o.doubt.forEach(s => doubt.add(s)); dirty = true; palette(); buttons(); showCheck(); }
+$('swap').onclick = () => useOption((option + 1) % options.length);
+function showCheck() {
+  const o = options[option], n = doubt.size; $('check').hidden = !o; $('swap').hidden = options.length < 2; if (!o) return;
+  $('check').textContent = (N % 2 ? '请把魔方拿成白色中心朝上、绿色中心朝前来对照。' : `对照时，第 ${o.order[0] + 1} 张照片那面朝上，第 ${o.order[2] + 1} 张那面朝前。`) + (n ? `有 ${n} 格把握不大，已用圆圈标出，请对照实物核对；颜色没错就用同色点一下。` : '没有把握不大的格子，核对后就可以求解。') + (options.length > 1 ? ' 照片方向有不止一种拼法，与实物不符时可以换一种。' : '');
+  $('swap').textContent = `换一种拼法（${option + 1}/${options.length}）`;
+}
+
 // ---------- 面板 ----------
 const stageStart = i => stages.slice(0, i).reduce((a, s) => a + s.n, 0);
 function describe(m) {
@@ -352,7 +467,7 @@ function tick() {
   for (const b of $('moves').children) { const i = +b.dataset.i; b.className = i === idx ? 'cur' : i < idx ? 'past' : ''; }
 }
 function renderSol() {
-  pageKey = ''; $('solsec').hidden = !moves.length;
+  pageKey = ''; $('solsec').hidden = !moves.length || !$('shotsec').hidden;
   $('segs').innerHTML = stages.map(s => `<i style="flex:${s.n} 0 0;background:${HEX[INFO[s.id][1]]}"></i>`).join('');
   $('stages').innerHTML = stages.map((s, i) => `<li><button data-i="${i}"><i style="background:${HEX[INFO[s.id][1]]}"></i><span>${INFO[s.id][0]}</span><em></em><small>${INFO[s.id][2]}</small></button></li>`).join('');
   dirty = true; tick();
@@ -374,14 +489,14 @@ addEventListener('keydown', e => {
   if (e.key === ' ' && !e.target.closest('button,summary')) { e.preventDefault(); setPlay(!playing); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); setPlay(false); next(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); setPlay(false); prev(); }
 });
-const pickN = v => { v = Math.max(3, Math.min(30, Math.round(+v) || 3)); if (v !== N) { const e = editing; setN(v); if (e) palette(); msg(''); } $('n').value = N; };
+const pickN = v => { v = Math.max(3, Math.min(30, Math.round(+v) || 3)); if (v !== N) { const e = editing; setN(v); if (e) palette(); msg(''); if (shots.length) relocate(); } $('n').value = N; };
 $('n').onchange = e => pickN(e.target.value); $('dec').onclick = () => pickN(N - 1); $('inc').onclick = () => pickN(N + 1);
-function mix() { remember(); setEdit(false); cur = cube.solved(); for (const m of scramble(N)) cube.turn(cur, m); clearSol(); msg('已随机打乱。'); }
+function mix() { remember(); setEdit(false); setShots(false); cur = cube.solved(); for (const m of scramble(N)) cube.turn(cur, m); clearSol(); msg('已随机打乱。'); }
 $('mix').onclick = mix;
-$('reset').onclick = () => { remember(); cur = cube.solved(); clearSol(); msg(''); if (editing) palette(); };
-$('undo').onclick = () => { finish(); if (!hist.length) return; cur = hist.pop(); clearSol(); msg(''); if (editing) palette(); };
-$('edit').onclick = () => setEdit(!editing);
-$('blank').onclick = () => { remember(); cur.fill(6); if (N % 2) for (let f = 0; f < 6; f++) cur[f * N * N + (N * N - 1) / 2] = f; clearSol(); palette(); };
+$('reset').onclick = () => { remember(); forget(); cur = cube.solved(); clearSol(); msg(''); if (editing) palette(); };
+$('undo').onclick = () => { finish(); if (!hist.length) return; cur = hist.pop(); if (hist.length < readAt) forget(); clearSol(); msg(''); if (editing) palette(); };
+$('edit').onclick = () => { setShots(false); setEdit(!editing); };
+$('blank').onclick = () => { remember(); forget(); cur.fill(6); if (N % 2) for (let f = 0; f < 6; f++) cur[f * N * N + (N * N - 1) / 2] = f; clearSol(); palette(); };
 $('solve').onclick = () => solve();
 function setMethod(m) { method = m; $('fast').setAttribute('aria-pressed', m === 'fast'); $('layer').setAttribute('aria-pressed', m === 'layer'); save(); }
 for (const m of ['fast', 'layer']) $(m).onclick = () => { if (method === m) return; setMethod(m); if (moves.length) { seek(0); solve(); } };
@@ -396,14 +511,14 @@ function save() { try { localStorage.setItem('nxn', JSON.stringify({ N, method, 
 const sizer = new ResizeObserver(() => {
   dpr = Math.min(2, devicePixelRatio || 1);
   W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); scale = Math.min(W * 2.2, (H - 50) * 2.15); oy = H / 2 + 22;
-  const w = $('netsec').clientWidth; if (w !== nw) { nw = w; nc.style.aspectRatio = '4/3'; nc.width = nw * dpr; nc.height = nw * .75 * dpr; } dirty = true;
+  const w = $('netsec').clientWidth; if (fixing >= 0) drawFix(); if (w && w !== nw) { nw = w; nc.style.aspectRatio = '4/3'; nc.width = nw * dpr; nc.height = nw * .75 * dpr; } dirty = true;
 });
 function boot() {
   let o = {}; try { o = JSON.parse(localStorage.getItem('nxn')) || {}; } catch (e) { }
   if (o.speed) $('speed').value = o.speed; speedText(); setMethod(o.method === 'layer' ? 'layer' : 'fast'); setEdit(false); const wanted = o.tool;
   setN(o.N >= 3 && o.N <= 30 ? o.N : 5); mix(); hist = [];
   if (N <= 10) solve(); else msg('已随机打乱，按求解开始。');
-  setTool(wanted === 'twist' ? 'twist' : 'orbit'); sizer.observe(cv); sizer.observe($('netsec')); requestAnimationFrame(frame);
+  setTool(wanted === 'twist' ? 'twist' : 'orbit'); sizer.observe(cv); sizer.observe($('netsec')); sizer.observe($('shotsec')); requestAnimationFrame(frame);
 }
 boot();
 }
